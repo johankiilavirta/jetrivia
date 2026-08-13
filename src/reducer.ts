@@ -146,7 +146,15 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
   const passedPlayerIds = (state.passedPlayerIds ?? []).filter(
     id => id !== action.playerId,
   );
-  const buzzes = [...state.buzzes, { playerId: action.playerId, answer: '', locked: false }];
+  // Normally this appends. The server may provide an earlier insertion point
+  // when a later-arriving network message has a faster client-side elapsed
+  // time than a buzz already received from the host device.
+  const requestedPosition = action.buzzPosition;
+  const buzzPosition = Number.isInteger(requestedPosition) && requestedPosition! >= 0
+    ? Math.min(requestedPosition!, state.buzzes.length)
+    : state.buzzes.length;
+  const buzzes = [...state.buzzes];
+  buzzes.splice(buzzPosition, 0, { playerId: action.playerId, answer: '', locked: false });
 
   // Buzz stats: total buzzes, first-in-the-window buzzes, and summed
   // reaction time (server-stamped). `?? 0` covers players from states
@@ -155,9 +163,21 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
   const updatedPlayer: Player = {
     ...player,
     buzzCount: (player.buzzCount ?? 0) + 1,
-    firstBuzzCount: (player.firstBuzzCount ?? 0) + (state.buzzes.length === 0 ? 1 : 0),
+    firstBuzzCount: (player.firstBuzzCount ?? 0) + (buzzPosition === 0 ? 1 : 0),
     reactionMsTotal: (player.reactionMsTotal ?? 0) + (action.reactionMs ?? 0),
   };
+  let players = { ...state.players, [player.id]: updatedPlayer };
+  const displacedFirstId = state.buzzes[0]?.playerId;
+  if (buzzPosition === 0 && displacedFirstId != null) {
+    const displaced = players[displacedFirstId]!;
+    players = {
+      ...players,
+      [displacedFirstId]: {
+        ...displaced,
+        firstBuzzCount: Math.max(0, (displaced.firstBuzzCount ?? 0) - 1),
+      },
+    };
+  }
 
   // Once everyone has buzzed, the window is moot — close it
   const activePlayers = Object.keys(state.players).filter(id => id !== 'opponent');
@@ -170,7 +190,7 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
     status: everyoneActed ? 'ANSWERING' : 'BUZZ_OPEN',
     buzzes,
     passedPlayerIds,
-    players: { ...state.players, [player.id]: updatedPlayer },
+    players,
   };
 }
 

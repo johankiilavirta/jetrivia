@@ -7,15 +7,32 @@ export interface GameClient {
   state: GameState | null;
   /** This client's player ID (null until assigned by server) */
   playerId: string | null;
+  /** Local monotonic time when this device received the active clue. */
+  clueReceivedAt: number | null;
+}
+
+/** A duration-safe local clock. Epoch clocks cannot be compared across
+ * devices, but two readings from this clock on one device can be. */
+export function monotonicNowMs(): number {
+  return typeof globalThis.performance?.now === 'function'
+    ? globalThis.performance.now()
+    : Date.now();
 }
 
 export function createClient(
   transport: Transport,
-  onStateUpdate?: (state: GameState, playerId: string | null, canUndo?: boolean, canRedo?: boolean) => void,
+  onStateUpdate?: (
+    state: GameState,
+    playerId: string | null,
+    canUndo?: boolean,
+    canRedo?: boolean,
+    clueReceivedAt?: number | null,
+  ) => void,
 ): GameClient {
   const client: GameClient = {
     state: null,
     playerId: null,
+    clueReceivedAt: null,
   };
 
   // ANSWER_UPDATE deltas don't carry undo flags (typing is transient and
@@ -41,11 +58,29 @@ export function createClient(
     }
 
     if (parsed.type === 'STATE_UPDATE' && parsed.state) {
+      const previousClueId = client.state?.activeClue?.id ?? null;
+      const incomingClueId = parsed.state.activeClue?.id ?? null;
+      if (incomingClueId == null) {
+        client.clueReceivedAt = null;
+      } else if (incomingClueId !== previousClueId) {
+        // A reconnect directly into BUZZ_OPEN must not receive a near-zero
+        // elapsed time. Without the original receipt event it safely falls
+        // back to server-arrival ordering for this clue.
+        client.clueReceivedAt = parsed.state.status === 'CLUE_READING'
+          ? monotonicNowMs()
+          : null;
+      }
       client.state = parsed.state;
       client.playerId = parsed.playerId ?? null;
       lastCanUndo = parsed.canUndo;
       lastCanRedo = parsed.canRedo;
-      onStateUpdate?.(client.state, client.playerId, parsed.canUndo, parsed.canRedo);
+      onStateUpdate?.(
+        client.state,
+        client.playerId,
+        parsed.canUndo,
+        parsed.canRedo,
+        client.clueReceivedAt,
+      );
       return;
     }
 
@@ -62,7 +97,13 @@ export function createClient(
       });
       if (next === client.state) return;
       client.state = next;
-      onStateUpdate?.(client.state, client.playerId, lastCanUndo, lastCanRedo);
+      onStateUpdate?.(
+        client.state,
+        client.playerId,
+        lastCanUndo,
+        lastCanRedo,
+        client.clueReceivedAt,
+      );
     }
   });
 

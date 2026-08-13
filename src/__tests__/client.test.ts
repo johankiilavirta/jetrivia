@@ -59,6 +59,24 @@ describe('GameClient', () => {
     expect(client2.state!.status).toBe('CLUE_READING');
   });
 
+  it('records when this device receives a new clue', () => {
+    const host = new MockTransport('host');
+    createServer(host, ['Alice', 'Bob']);
+
+    const p1 = new MockTransport('player1');
+    const onUpdate = vi.fn();
+    const client = createClient(p1, onUpdate);
+    MockTransport.link(host, p1);
+
+    sendAction(p1, 'host', {
+      type: 'SELECT_CLUE',
+      clue: { id: 1, category: 'Science', text: 'Q', answer: 'A', value: 200 },
+    });
+
+    expect(client.clueReceivedAt).not.toBeNull();
+    expect(onUpdate.mock.calls.at(-1)?.[4]).toBe(client.clueReceivedAt);
+  });
+
   it('sendAction sends to server', () => {
     const host = new MockTransport('host');
     createServer(host, ['Alice', 'Bob']);
@@ -159,7 +177,7 @@ describe('ANSWER_UPDATE handling', () => {
 
     expect(client.state!.buzzes[0]!.answer).toBe('PLU');
     expect(client.playerId).toBe('alice');
-    expect(onUpdate).toHaveBeenLastCalledWith(client.state, 'alice', true, false);
+    expect(onUpdate).toHaveBeenLastCalledWith(client.state, 'alice', true, false, null);
   });
 
   it('drops a delta whose clue id does not match the active clue', () => {

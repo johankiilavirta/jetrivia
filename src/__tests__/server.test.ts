@@ -786,6 +786,57 @@ describe('GameServer buzz reaction time', () => {
       reactionMsTotal: 3000,
     });
   });
+
+  it('orders buzzes by client clue-receipt delta instead of server arrival', () => {
+    let now = 100_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], { timer });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    now = 105_000;
+    fire();
+
+    // Alice's loopback message reaches the server first, but her device took
+    // 25ms longer from receiving the clue to tapping than Bob's did.
+    now = 105_100;
+    p1.send('host', JSON.stringify({ type: 'BUZZ', buzzElapsedMs: 5100 }));
+    now = 105_350;
+    p2.send('host', JSON.stringify({ type: 'BUZZ', buzzElapsedMs: 5075 }));
+
+    expect(server.history.current.buzzes.map(buzz => buzz.playerId)).toEqual(['bob', 'alice']);
+    expect(server.history.current.players['bob']).toMatchObject({ firstBuzzCount: 1 });
+    expect(server.history.current.players['alice']).toMatchObject({ firstBuzzCount: 0 });
+  });
+
+  it('overwrites a client-forged server insertion position', () => {
+    let now = 100_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], { timer });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    now = 105_000;
+    fire();
+    now = 105_100;
+    p2.send('host', JSON.stringify({ type: 'BUZZ' }));
+    now = 105_200;
+    p1.send('host', JSON.stringify({ type: 'BUZZ', buzzPosition: 0 }));
+
+    expect(server.history.current.buzzes.map(buzz => buzz.playerId)).toEqual(['bob', 'alice']);
+  });
 });
 
 describe('GameServer Final Wager undo/redo', () => {

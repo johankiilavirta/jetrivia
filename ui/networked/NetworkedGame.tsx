@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { sendAction } from '../../src/client';
+import { monotonicNowMs, sendAction } from '../../src/client';
 import { createKeystrokeThrottle, type KeystrokeThrottle } from '../../src/answerThrottle';
 import { getBuzz, judgedPlayerId } from '../../src/reducer';
 import type { Transport } from '../../src/transport';
@@ -49,7 +49,13 @@ import { colors, type as typeTokens } from '../theme/tokens';
 interface NetworkedGameProps {
   transport: Transport;
   serverPeerId: string;
-  initialState?: { state: GameState; playerId: string | null; canUndo?: boolean; canRedo?: boolean } | null;
+  initialState?: {
+    state: GameState;
+    playerId: string | null;
+    canUndo?: boolean;
+    canRedo?: boolean;
+    clueReceivedAt?: number | null;
+  } | null;
   boardData?: GameData | null;
   peerConnectionStatus?: 'connected' | 'remote-disconnected' | 'local-disconnected';
   localIsHost?: boolean;
@@ -441,11 +447,19 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
       recoveringLocally
     ) return;
     setOptimisticBuzzClueId(activeClueId);
-    dispatch({ type: 'BUZZ', playerId });
+    const clueReceivedAt = initialState?.clueReceivedAt;
+    dispatch({
+      type: 'BUZZ',
+      playerId,
+      ...(clueReceivedAt != null
+        ? { buzzElapsedMs: Math.max(0, monotonicNowMs() - clueReceivedAt) }
+        : {}),
+    });
   }, [
     activeClueId,
     dispatch,
     gameState?.status,
+    initialState?.clueReceivedAt,
     localBuzz,
     optimisticBuzzing,
     playerId,

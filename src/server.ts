@@ -97,6 +97,12 @@ export function createServer(
   let narrationEnabled = initialNarrationEnabled;
   /** Wall-clock time when the current buzz window opened (Date.now()). */
   let buzzWindowOpenAt: number | null = null;
+  /** Wall-clock time just before the active clue was first broadcast. Used
+   *  only as a conservative fallback/upper bound for client elapsed times. */
+  let clueWindowStartedAt: number | null = null;
+  /** Latency-normalized elapsed time for each accepted buzz on this clue.
+   *  Kept server-side so transport metadata never pollutes saved game state. */
+  const buzzOrderMsByPlayer = new Map<string, number>();
 
   /** One lock timer per unlocked buzzer during ordinary clues. */
   const answerTimerIds = new Map<string, unknown>();
@@ -122,6 +128,9 @@ export function createServer(
     narratedClueId = null;
     switch (server.history.current.status) {
       case 'CLUE_READING': {
+        const clueStartedAt = Date.now();
+        clueWindowStartedAt = clueStartedAt;
+        buzzOrderMsByPlayer.clear();
         if (narrationEnabled) {
           narratedClueId = server.history.current.activeClue?.id ?? null;
           phaseTimerId = timer.set(
@@ -411,11 +420,35 @@ export function createServer(
     const action = parsed.type === 'JUDGE_ANSWER' || parsed.type === 'DISMISS_CLUE'
       ? { ...parsed } as Action
       : { ...parsed, playerId } as Action;
-    // Reaction time is server-measured — any client-sent value is
-    // overwritten (or dropped if the window isn't open).
+    // Reaction stats remain server-measured. Buzz order, however, uses the
+    // elapsed duration between this device receiving the clue and tapping.
+    // That duration is comparable across devices without synchronized epoch
+    // clocks and subtracts the host-vs-phone transport hop. It is capped at
+    // the server's elapsed time, with server arrival as the legacy fallback.
     if (action.type === 'BUZZ') {
-      if (server.history.current.status === 'BUZZ_OPEN' && buzzWindowOpenAt != null) {
-        action.reactionMs = Math.max(0, Date.now() - buzzWindowOpenAt);
+      delete action.buzzPosition;
+      const state = server.history.current;
+      if (
+        state.status === 'BUZZ_OPEN' &&
+        state.activeClue != null &&
+        !state.buzzes.some(buzz => buzz.playerId === playerId) &&
+        buzzWindowOpenAt != null
+      ) {
+        const now = Date.now();
+        action.reactionMs = Math.max(0, now - buzzWindowOpenAt);
+        const serverElapsedMs = clueWindowStartedAt != null
+          ? Math.max(0, now - clueWindowStartedAt)
+          : action.reactionMs;
+        const claimedElapsedMs = action.buzzElapsedMs;
+        const orderMs = typeof claimedElapsedMs === 'number' && Number.isFinite(claimedElapsedMs) && claimedElapsedMs >= 0
+          ? Math.min(claimedElapsedMs, serverElapsedMs)
+          : serverElapsedMs;
+        const earlierIndex = state.buzzes.findIndex(existing => {
+          const existingOrderMs = buzzOrderMsByPlayer.get(existing.playerId);
+          return existingOrderMs != null && orderMs < existingOrderMs;
+        });
+        action.buzzPosition = earlierIndex === -1 ? state.buzzes.length : earlierIndex;
+        buzzOrderMsByPlayer.set(playerId, orderMs);
       } else {
         delete action.reactionMs;
       }

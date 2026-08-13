@@ -829,6 +829,17 @@ describe('buzz stats', () => {
     expect(state.players['alice']).toMatchObject({ buzzCount: 1, firstBuzzCount: 0 });
   });
 
+  it('moves first-buzz credit when the server inserts a faster late arrival first', () => {
+    let state = createInitialState(['Alice', 'Bob']);
+    state = openClue(state, 'alice');
+    state = reducer(state, { type: 'BUZZ', playerId: 'alice', buzzPosition: 0 });
+    state = reducer(state, { type: 'BUZZ', playerId: 'bob', buzzPosition: 0 });
+
+    expect(state.buzzes.map(buzz => buzz.playerId)).toEqual(['bob', 'alice']);
+    expect(state.players['bob']).toMatchObject({ buzzCount: 1, firstBuzzCount: 1 });
+    expect(state.players['alice']).toMatchObject({ buzzCount: 1, firstBuzzCount: 0 });
+  });
+
   it('sums reactionMs into reactionMsTotal and accumulates across clues', () => {
     let state = createInitialState(['Alice', 'Bob']);
 
