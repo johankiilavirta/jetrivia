@@ -52,9 +52,9 @@ function initialStateFor(screen: string | undefined): GameState {
         clueSelectPlayerId: LOCAL_PLAYER_ID,
         activeClue: {
           ...clue,
-          category: 'INQUISITIVE WRITERS',
-          text: 'IN A LETTER WRITTEN AFTER HIS FIRST VOYAGE, THIS EXPLORER DESCRIBED ISLANDS WITH MOUNTAINS OF GREAT HEIGHT, FERTILE VALLEYS, MANY HARBORS, AND PEOPLE WHO TRAVELED BETWEEN THEM IN LARGE CANOES; HE ALSO CLAIMED THE LAND HELD SPICES, GOLD, AND OTHER RICHES, THAT ITS PEOPLE COULD BE CONVERTED BY LOVE RATHER THAN FORCE, AND THAT THEIR RULERS WOULD WELCOME TRADE WITH HIS SOVEREIGNS, A DELIBERATELY OVERSIZED CLUE WITH ENOUGH EXTRA DETAIL TO OVERFLOW IN LANDSCAPE AND SHRINK ONLY ENOUGH TO LEAVE ROOM FOR THE ANSWER BELOW',
-          answer: 'CHRISTOPHER COLUMBUS',
+          category: 'THE TWO-THOUSAND YEAR OLD MAN',
+          text: `(Carl Reiner & Mel Brooks present the clue.) "You have worked with some of our great presidents." "Mm-hmm." "Who were they?" "Go back to the first. Washington. He used to wear his wig cockeye. I straightened him out. I straightened out his wooden teeth. But Wilson—Woodrow Wilson took my advice. I said, 'Woody, you're making too many points in this declaration. How many points do you really need?'"`,
+          answer: '14',
           failedPlayerIds: [],
         },
       };
