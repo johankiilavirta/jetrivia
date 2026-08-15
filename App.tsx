@@ -228,6 +228,7 @@ export default function App() {
   const [relayPort, setRelayPort] = useState('8787');
   const [gameId, setGameId] = useState('');
   const [buzzerDelay, setBuzzerDelay] = useState('-1');
+  const [buzzPenaltyEnabled, setBuzzPenaltyEnabled] = useState(false);
   const [vibrationEnabled, setVibrationEnabled] = useState(false);
   const vibrationPreferenceChangedRef = useRef(false);
   const [textToSpeechEnabled, setTextToSpeechEnabled] = useState(false);
@@ -1198,6 +1199,7 @@ export default function App() {
             transport.startGame({
               ...(DEV_GAME != null ? { gameId: DEV_GAME } : {}),
               textToSpeechEnabled,
+              buzzPenaltyEnabled,
             });
           }
           break;
@@ -1230,7 +1232,7 @@ export default function App() {
       transport.joinRoom(DEV_ROOM, playerName);
       setScreen({ type: 'lobby', roomCode: DEV_ROOM, isHost: false });
     });
-  }, [textToSpeechEnabled]);
+  }, [buzzPenaltyEnabled, textToSpeechEnabled]);
 
   /** Lobby finished fading out — mount the game screen waiting behind it. */
   const handleLobbyFadeOutDone = useCallback(() => {
@@ -1445,6 +1447,7 @@ export default function App() {
       transportRef.current?.startGame({
         ...(delay != null ? { buzzerDelay: delay } : {}),
         textToSpeechEnabled,
+        buzzPenaltyEnabled,
         resume: { state: resume.state, board: resume.board },
       });
       return;
@@ -1455,8 +1458,9 @@ export default function App() {
       ...(id != null ? { gameId: id } : {}),
       ...(delay != null ? { buzzerDelay: delay } : {}),
       textToSpeechEnabled,
+      buzzPenaltyEnabled,
     });
-  }, [buzzerDelay, gameId, textToSpeechEnabled]);
+  }, [buzzPenaltyEnabled, buzzerDelay, gameId, textToSpeechEnabled]);
 
   const handleGameLeave = handleLeave;
 
@@ -1643,6 +1647,8 @@ export default function App() {
             resumeBoard={pendingResumeRef.current?.board ?? null}
             buzzerDelay={buzzerDelay}
             onBuzzerDelayChange={setBuzzerDelay}
+            buzzPenaltyEnabled={buzzPenaltyEnabled}
+            onBuzzPenaltyChange={setBuzzPenaltyEnabled}
             vibrationEnabled={vibrationEnabled}
             onVibrationChange={handleVibrationChange}
             textToSpeechEnabled={textToSpeechEnabled}

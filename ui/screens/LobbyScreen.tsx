@@ -53,6 +53,9 @@ interface LobbyScreenProps {
   resumeBoard?: GameData | null;
   buzzerDelay?: string;
   onBuzzerDelayChange?: (delay: string) => void;
+  /** Lock an early buzzer out for 250ms. Default off. */
+  buzzPenaltyEnabled?: boolean;
+  onBuzzPenaltyChange?: (enabled: boolean) => void;
   /** Vibrate when buzzing opens. Default off. */
   vibrationEnabled?: boolean | undefined;
   onVibrationChange?: (enabled: boolean) => void;
@@ -1296,6 +1299,20 @@ export function LobbyScreen(props: LobbyScreenProps) {
                           >
                             <Text style={[styles.toggleText, !props.vibrationEnabled && styles.toggleTextOff]}>
                               {props.vibrationEnabled ? 'ON' : 'OFF'}
+                            </Text>
+                          </Pressable>
+                        </View>
+
+                        <View>
+                          <Text style={styles.label} numberOfLines={1}>BUZZ PENALTY</Text>
+                          <Pressable
+                            accessibilityRole="switch"
+                            accessibilityState={{ checked: !!props.buzzPenaltyEnabled }}
+                            style={styles.toggleBox}
+                            onPress={() => props.onBuzzPenaltyChange?.(!props.buzzPenaltyEnabled)}
+                          >
+                            <Text style={[styles.toggleText, !props.buzzPenaltyEnabled && styles.toggleTextOff]}>
+                              {props.buzzPenaltyEnabled ? 'ON' : 'OFF'}
                             </Text>
                           </Pressable>
                         </View>

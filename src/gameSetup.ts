@@ -50,6 +50,7 @@ export function buildServerOptions(
   resumeState: GameState | null,
   buzzerDelay?: number,
   narrationEnabled = false,
+  buzzPenaltyEnabled?: boolean,
 ): {
   totalClues: number;
   finalClue: { category: string; text: string; answer: string } | null;
@@ -57,6 +58,7 @@ export function buildServerOptions(
   readingMs?: number;
   initialState?: GameState;
   narrationEnabled?: boolean;
+  buzzPenaltyEnabled?: boolean;
 } {
   const totalClues = resumeState
     ? resumeState.totalClues
@@ -79,6 +81,7 @@ export function buildServerOptions(
     ...(gameRound1ClueIds ? { round1ClueIds: gameRound1ClueIds } : {}),
     ...(narrationEnabled ? { narrationEnabled: true } : {}),
     ...(readingMs != null ? { readingMs } : {}),
+    ...(buzzPenaltyEnabled != null ? { buzzPenaltyEnabled } : {}),
     ...(initialState ? { initialState } : {}),
   };
 }

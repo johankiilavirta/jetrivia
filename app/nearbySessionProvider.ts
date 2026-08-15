@@ -5,7 +5,7 @@ import { InProcessTransport } from '../src/inProcessTransport';
 import { createServer, type GameServer } from '../src/server';
 import type { Transport } from '../src/transport';
 import type { GameState } from '../src/types';
-import type { SessionControlMessage, SessionProvider } from './sessionProvider';
+import type { SessionControlMessage, SessionProvider, StartGameOptions } from './sessionProvider';
 import { compareAuthority, compareAuthorityClaims, createLeaderId, createRoomId, nextEpoch, normalizeAuthorityStatus, normalizeEpoch, normalizeLeaderId, type AuthorityClaim, type AuthorityStatus, type SessionAuthority } from './sessionAuthority';
 
 // v2: game-started carries real board data (board + isResume).
@@ -196,7 +196,7 @@ export class NearbySessionProvider implements SessionProvider {
     NearbyNetwork.browse();
   }
 
-  startGame(options?: { gameId?: number; buzzerDelay?: number; textToSpeechEnabled?: boolean; resume?: object }): void {
+  startGame(options?: StartGameOptions): void {
     if (this.role !== 'host' || !NearbyNetwork) return;
 
     // Resuming a saved game? The snapshot carries the full GameState plus
@@ -231,7 +231,13 @@ export class NearbySessionProvider implements SessionProvider {
       this.serverTransport,
       playerNames,
       {
-        ...buildServerOptions(gameData, resumeState, options?.buzzerDelay, options?.textToSpeechEnabled),
+        ...buildServerOptions(
+          gameData,
+          resumeState,
+          options?.buzzerDelay,
+          options?.textToSpeechEnabled,
+          options?.buzzPenaltyEnabled,
+        ),
         hostPeerId: 'local-host',
       },
     );

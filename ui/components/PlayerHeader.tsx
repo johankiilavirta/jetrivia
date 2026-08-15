@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
-import type { Player } from '../../src/types';
+import type { Buzz, Player } from '../../src/types';
 import { PlayerScoreBlock } from './PlayerScoreBlock';
+import { formatReactionTime } from './reactionTime';
 
 /** Space reserved at the bottom of an active-clue screen for the player bar. */
 export const PLAYER_BAR_HEIGHT = 62;
@@ -27,12 +28,14 @@ interface PlayerHeaderProps {
   localPlayerId?: string | undefined;
   /** Id of a player who has disconnected. */
   disconnectedPlayerId?: string | null | undefined;
-  /** Id of the device currently hosting the game. */
-  hostPlayerId?: string | null | undefined;
   /** Id of the device waiting to promote to host. */
   promotingPlayerId?: string | null | undefined;
   /** The player whose answer is currently shown in the judgment tray. */
   judgingPlayerId?: string | null | undefined;
+  /** Current clue attempts, including server-stamped reaction times. */
+  buzzes?: Buzz[];
+  /** Judging has started, so reaction times should fade into view. */
+  showReactionTimes?: boolean;
   /** Whether animations should play. */
   animationsEnabled?: boolean;
   /** Whether to hide scores and display '?' instead. */
@@ -41,31 +44,34 @@ interface PlayerHeaderProps {
   finalWager?: boolean;
 }
 
-export function PlayerHeader({ players, currentTurnPlayerId, localPlayerId, disconnectedPlayerId, hostPlayerId, promotingPlayerId, judgingPlayerId, animationsEnabled = true, hideScores = false, finalWager = false }: PlayerHeaderProps) {
+export function PlayerHeader({ players, currentTurnPlayerId, localPlayerId, disconnectedPlayerId, promotingPlayerId, judgingPlayerId, buzzes = [], showReactionTimes = false, animationsEnabled = true, hideScores = false, finalWager = false }: PlayerHeaderProps) {
   // While an answer is being judged, only the judged player is highlighted.
   const highlightId = judgingPlayerId ?? currentTurnPlayerId;
 
   return (
     <View style={styles.row}>
-      {sortLocalFirst(players, localPlayerId).map(player => (
-        <PlayerScoreBlock
-          key={player.id}
-          name={player.name}
-          score={player.score}
-          activeTurn={player.id === highlightId}
-          disconnected={player.id === disconnectedPlayerId}
-          roleMarker={
-            player.id === promotingPlayerId
-              ? 'promoting'
-              : player.id === hostPlayerId
-                ? 'host'
+      {sortLocalFirst(players, localPlayerId).map(player => {
+        const buzz = buzzes.find(attempt => attempt.playerId === player.id);
+        return (
+          <PlayerScoreBlock
+            key={player.id}
+            name={player.name}
+            score={player.score}
+            activeTurn={player.id === highlightId}
+            disconnected={player.id === disconnectedPlayerId}
+            promoting={player.id === promotingPlayerId}
+            reactionTimeLabel={
+              buzz?.reactionMs != null
+                ? formatReactionTime(buzz.reactionMs, buzz.earlyBuzz)
                 : undefined
-          }
-          animationsEnabled={animationsEnabled}
-          hideScore={hideScores}
-          finalWager={finalWager}
-        />
-      ))}
+            }
+            showReactionTime={showReactionTimes}
+            animationsEnabled={animationsEnabled}
+            hideScore={hideScores}
+            finalWager={finalWager}
+          />
+        );
+      })}
     </View>
   );
 }

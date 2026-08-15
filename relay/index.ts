@@ -380,6 +380,7 @@ function startServer(portIndex: number): void {
             resumeState,
             Number.isFinite(buzzerDelay) && buzzerDelay >= 0 ? buzzerDelay : undefined,
             msg.textToSpeechEnabled === true,
+            typeof msg.buzzPenaltyEnabled === 'boolean' ? msg.buzzPenaltyEnabled : undefined,
           );
           serverOptions.hostPeerId = room.hostPeerId;
 

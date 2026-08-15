@@ -847,6 +847,10 @@ describe('buzz stats', () => {
     state = openClue(state, 'alice', 1, 200);
     state = reducer(state, { type: 'BUZZ', playerId: 'bob', reactionMs: 200 });
     state = reducer(state, { type: 'BUZZ', playerId: 'alice', reactionMs: 500 });
+    expect(state.buzzes).toMatchObject([
+      { playerId: 'bob', reactionMs: 200 },
+      { playerId: 'alice', reactionMs: 500 },
+    ]);
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'bob' });
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' });
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: true });
@@ -868,6 +872,19 @@ describe('buzz stats', () => {
       firstBuzzCount: 1,
       reactionMsTotal: 600,
     });
+  });
+
+  it('preserves the early-buzz marker on the accepted attempt', () => {
+    let state = createInitialState(['Alice', 'Bob']);
+    state = openClue(state, 'alice');
+    state = reducer(state, {
+      type: 'BUZZ',
+      playerId: 'bob',
+      reactionMs: 235,
+      earlyBuzz: true,
+    });
+
+    expect(state.buzzes[0]).toMatchObject({ reactionMs: 235, earlyBuzz: true });
   });
 
   it('treats missing counters on a legacy player as zero', () => {

@@ -154,7 +154,14 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
     ? Math.min(requestedPosition!, state.buzzes.length)
     : state.buzzes.length;
   const buzzes = [...state.buzzes];
-  buzzes.splice(buzzPosition, 0, { playerId: action.playerId, answer: '', locked: false });
+  const buzz: Buzz = {
+    playerId: action.playerId,
+    answer: '',
+    locked: false,
+    ...(action.reactionMs != null ? { reactionMs: action.reactionMs } : {}),
+    ...(action.earlyBuzz ? { earlyBuzz: true } : {}),
+  };
+  buzzes.splice(buzzPosition, 0, buzz);
 
   // Buzz stats: total buzzes, first-in-the-window buzzes, and summed
   // reaction time (server-stamped). `?? 0` covers players from states

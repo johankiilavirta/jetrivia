@@ -5,7 +5,7 @@ import { InProcessTransport } from '../src/inProcessTransport';
 import { createServer, type GameServer } from '../src/server';
 import type { Transport } from '../src/transport';
 import type { GameState } from '../src/types';
-import type { SessionControlMessage, SessionProvider } from './sessionProvider';
+import type { SessionControlMessage, SessionProvider, StartGameOptions } from './sessionProvider';
 import { compareAuthority, compareAuthorityClaims, createLeaderId, createRoomId, nextEpoch, normalizeAuthorityStatus, normalizeEpoch, normalizeLeaderId, type AuthorityClaim, type AuthorityStatus, type SessionAuthority } from './sessionAuthority';
 
 // Keep the wire version at v2 so older Bluetooth builds accept our hello.
@@ -175,6 +175,7 @@ export class BluetoothSessionProvider implements SessionProvider {
     isResume: boolean;
     buzzerDelay?: number;
     textToSpeechEnabled?: boolean;
+    buzzPenaltyEnabled?: boolean;
     timeout: ReturnType<typeof setTimeout>;
   } | null = null;
   private controlCbs: ((message: SessionControlMessage) => void)[] = [];
@@ -233,7 +234,7 @@ export class BluetoothSessionProvider implements SessionProvider {
     BluetoothNetwork.browse(roomCode);
   }
 
-  startGame(options?: { gameId?: number; buzzerDelay?: number; textToSpeechEnabled?: boolean; resume?: object }): void {
+  startGame(options?: StartGameOptions): void {
     if (this.role !== 'host' || !BluetoothNetwork) return;
 
     const resume = options?.resume as { state?: GameState; board?: GameData | null } | undefined;
@@ -243,7 +244,15 @@ export class BluetoothSessionProvider implements SessionProvider {
 
     const gameData = resumeState ? (resume?.board ?? null) : pickGame(options?.gameId);
     if (!this.remotePeerId || !this.remoteSupportsBoardPreload) {
-      this.beginGame(gameData, resumeState, !!resumeState, !!this.remotePeerId, options?.buzzerDelay, options?.textToSpeechEnabled);
+      this.beginGame(
+        gameData,
+        resumeState,
+        !!resumeState,
+        !!this.remotePeerId,
+        options?.buzzerDelay,
+        options?.textToSpeechEnabled,
+        options?.buzzPenaltyEnabled,
+      );
       return;
     }
 
@@ -257,6 +266,7 @@ export class BluetoothSessionProvider implements SessionProvider {
       isResume: !!resumeState,
       ...(options?.buzzerDelay != null ? { buzzerDelay: options.buzzerDelay } : {}),
       ...(options?.textToSpeechEnabled != null ? { textToSpeechEnabled: options.textToSpeechEnabled } : {}),
+      ...(options?.buzzPenaltyEnabled != null ? { buzzPenaltyEnabled: options.buzzPenaltyEnabled } : {}),
       timeout: setTimeout(() => {
         if (this.pendingStart?.startId !== startId) return;
         this.pendingStart = null;
@@ -279,6 +289,7 @@ export class BluetoothSessionProvider implements SessionProvider {
     sendBoardInStart = false,
     buzzerDelay?: number,
     textToSpeechEnabled?: boolean,
+    buzzPenaltyEnabled?: boolean,
   ): void {
     if (!BluetoothNetwork) return;
     const playerNames = this.remotePlayerName
@@ -305,7 +316,7 @@ export class BluetoothSessionProvider implements SessionProvider {
       this.serverTransport,
       playerNames,
       {
-        ...buildServerOptions(gameData, resumeState, buzzerDelay, textToSpeechEnabled),
+        ...buildServerOptions(gameData, resumeState, buzzerDelay, textToSpeechEnabled, buzzPenaltyEnabled),
         hostPeerId: 'bluetooth-host',
       },
     );
@@ -532,7 +543,15 @@ export class BluetoothSessionProvider implements SessionProvider {
       if (pending && control.startId === pending.startId) {
         clearTimeout(pending.timeout);
         this.pendingStart = null;
-        this.beginGame(pending.gameData, pending.resumeState, pending.isResume, false, pending.buzzerDelay, pending.textToSpeechEnabled);
+        this.beginGame(
+          pending.gameData,
+          pending.resumeState,
+          pending.isResume,
+          false,
+          pending.buzzerDelay,
+          pending.textToSpeechEnabled,
+          pending.buzzPenaltyEnabled,
+        );
         return;
       }
       if (this.phase === 'playing') {

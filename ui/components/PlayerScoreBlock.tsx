@@ -9,8 +9,12 @@ interface PlayerScoreBlockProps {
   activeTurn: boolean;
   /** Whether this player has disconnected. */
   disconnected?: boolean;
-  /** Small role marker rendered in the lower-left corner. */
-  roleMarker?: 'host' | 'promoting' | undefined;
+  /** Small recovery marker rendered in the lower-left corner. */
+  promoting?: boolean;
+  /** Preformatted current-clue reaction time. */
+  reactionTimeLabel?: string | undefined;
+  /** Fade the preloaded reaction time into view. */
+  showReactionTime?: boolean;
   /** Whether to animate score changes. */
   animationsEnabled?: boolean;
   /** Whether to hide the score and display '?' instead. */
@@ -24,16 +28,50 @@ function formatScore(score: number): string {
   return score < 0 ? `-$${abs}` : `$${abs}`;
 }
 
-export function PlayerScoreBlock({ name, score, activeTurn, disconnected, roleMarker, animationsEnabled = true, hideScore = false, finalWager = false }: PlayerScoreBlockProps) {
+export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promoting, reactionTimeLabel, showReactionTime = false, animationsEnabled = true, hideScore = false, finalWager = false }: PlayerScoreBlockProps) {
   const [displayedScore, setDisplayedScore] = useState(score);
   const [animDiff, setAnimDiff] = useState<number | null>(null);
+  const [displayedReactionTime, setDisplayedReactionTime] = useState(reactionTimeLabel ?? '');
   
   // Animation drivers
   const animVal = useRef(new Animated.Value(0)).current;        // diff tag continuous timeline (0 -> 1)
   const scoreScaleVal = useRef(new Animated.Value(1)).current;  // main score text scale pulse
   const borderFlashVal = useRef(new Animated.Value(0)).current; // block border glow overlay
+  const reactionOpacity = useRef(new Animated.Value(0)).current;
+  const reactionVisibleRef = useRef(false);
   
   const prevScoreRef = useRef(score);
+
+  useEffect(() => {
+    if (showReactionTime && reactionTimeLabel) {
+      setDisplayedReactionTime(reactionTimeLabel);
+      if (reactionVisibleRef.current) return;
+      reactionVisibleRef.current = true;
+      reactionOpacity.stopAnimation();
+      reactionOpacity.setValue(0);
+      const frame = requestAnimationFrame(() => {
+        Animated.timing(reactionOpacity, {
+          // Match the subdued opacity of the host marker this replaces.
+          toValue: 0.28,
+          duration: 180,
+          easing: Easing.out(Easing.ease),
+          useNativeDriver: true,
+        }).start();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+
+    reactionVisibleRef.current = false;
+    reactionOpacity.stopAnimation();
+    Animated.timing(reactionOpacity, {
+      toValue: 0,
+      duration: 140,
+      easing: Easing.in(Easing.ease),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setDisplayedReactionTime(reactionTimeLabel ?? '');
+    });
+  }, [reactionOpacity, reactionTimeLabel, showReactionTime]);
 
   useEffect(() => {
     const prevScore = prevScoreRef.current;
@@ -148,11 +186,15 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, roleMa
       <Text style={styles.name} numberOfLines={1} allowFontScaling={false}>
         {name.toUpperCase()}
       </Text>
-      {roleMarker && (
-        <Text style={styles.roleMarker} allowFontScaling={false}>
-          {roleMarker === 'promoting' ? 'P' : 'H'}
-        </Text>
+      {promoting && !showReactionTime && (
+        <Text style={styles.roleMarker} allowFontScaling={false}>P</Text>
       )}
+      <Animated.Text
+        style={[styles.roleMarker, { opacity: reactionOpacity }]}
+        allowFontScaling={false}
+      >
+        {displayedReactionTime}
+      </Animated.Text>
       
       <View style={styles.scoreContainer}>
         <Animated.Text

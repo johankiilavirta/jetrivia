@@ -97,6 +97,7 @@ const PHASE_TIMERS: Partial<Record<GameStatus, { ms: number }>> = {
   BUZZ_OPEN: { ms: 20000 },
   CLUE_EXPIRED: { ms: 5000 },
 };
+const EARLY_BUZZ_PENALTY_MS = 250;
 
 
 
@@ -416,12 +417,32 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
 
   const localBuzz = gameState && playerId ? getBuzz(gameState, playerId) : undefined;
   const activeClueId = gameState?.activeClue?.id ?? null;
+  const [localEarlyBuzz, setLocalEarlyBuzz] = useState<{
+    clueId: number;
+    lockedUntil: number;
+  } | null>(null);
+  const earlyBuzzUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [optimisticBuzzClueId, setOptimisticBuzzClueId] = useState<number | null>(null);
   const optimisticBuzzing =
     gameState?.status === 'BUZZ_OPEN' &&
     activeClueId != null &&
     optimisticBuzzClueId === activeClueId &&
     !localBuzz;
+
+  useEffect(() => {
+    if (localEarlyBuzz?.clueId === activeClueId) return;
+    if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
+    earlyBuzzUnlockTimerRef.current = null;
+    setLocalEarlyBuzz(null);
+  }, [activeClueId, localEarlyBuzz?.clueId]);
+
+  useEffect(() => () => {
+    if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
+  }, []);
+
+  const earlyBuzzLockActive =
+    localEarlyBuzz?.clueId === activeClueId &&
+    localEarlyBuzz.lockedUntil > monotonicNowMs();
 
   // A local tap raises the keyboard immediately instead of waiting for a
   // host round trip. The next authoritative state either confirms the buzz
@@ -441,25 +462,57 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     if (
       playerId == null ||
       activeClueId == null ||
-      gameState?.status !== 'BUZZ_OPEN' ||
       localBuzz ||
       optimisticBuzzing ||
       recoveringLocally
     ) return;
-    setOptimisticBuzzClueId(activeClueId);
+    if (earlyBuzzLockActive) return;
+
     const clueReceivedAt = initialState?.clueReceivedAt;
+    const buzzElapsedMs = clueReceivedAt != null
+      ? Math.max(0, monotonicNowMs() - clueReceivedAt)
+      : undefined;
+
+    if (gameState?.status === 'CLUE_READING' && gameState.buzzPenaltyEnabled) {
+      const lockedUntil = monotonicNowMs() + EARLY_BUZZ_PENALTY_MS;
+      setLocalEarlyBuzz({ clueId: activeClueId, lockedUntil });
+      if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
+      earlyBuzzUnlockTimerRef.current = setTimeout(() => {
+        earlyBuzzUnlockTimerRef.current = null;
+        setLocalEarlyBuzz(current =>
+          current?.clueId === activeClueId && current.lockedUntil === lockedUntil
+            ? { ...current, lockedUntil: 0 }
+            : current,
+        );
+      }, EARLY_BUZZ_PENALTY_MS);
+      dispatch({
+        type: 'BUZZ',
+        playerId,
+        earlyAttempt: true,
+        ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
+      });
+      return;
+    }
+
+    if (gameState?.status !== 'BUZZ_OPEN') return;
+    // A penalized player waits for server confirmation instead of raising
+    // an optimistic keyboard that the authoritative lock might reject.
+    if (localEarlyBuzz?.clueId !== activeClueId) {
+      setOptimisticBuzzClueId(activeClueId);
+    }
     dispatch({
       type: 'BUZZ',
       playerId,
-      ...(clueReceivedAt != null
-        ? { buzzElapsedMs: Math.max(0, monotonicNowMs() - clueReceivedAt) }
-        : {}),
+      ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
     });
   }, [
     activeClueId,
     dispatch,
+    earlyBuzzLockActive,
+    gameState?.buzzPenaltyEnabled,
     gameState?.status,
     initialState?.clueReceivedAt,
+    localEarlyBuzz?.clueId,
     localBuzz,
     optimisticBuzzing,
     playerId,
@@ -665,8 +718,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
       : peerConnectionStatus === 'remote-disconnected'
         ? Object.keys(gameState.players).find(id => id !== playerId) ?? null
         : null;
-  const remotePlayerId = Object.keys(gameState.players).find(id => id !== playerId) ?? null;
-  const hostPlayerId = localIsHost ? playerId : remotePlayerId;
   const promotingPlayerId = recoveringLocally && !localIsHost ? playerId : null;
 
   const unburnedCurrentRoundClueIds = fullBoard.categories
@@ -752,7 +803,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
             localPlayerId={playerId}
             board={visibleBoard}
             disconnectedPlayerId={disconnectedPlayerId}
-            hostPlayerId={hostPlayerId}
             promotingPlayerId={promotingPlayerId}
             recovering={recoveringLocally}
             boardAnimKey={animationsEnabled ? boardAnimKeyRef.current : 0}
@@ -805,7 +855,10 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
               }
               isFinalWagerPhase={gameState.status === 'FINAL_WAGER'}
               canBuzz={
-                gameState.status === 'BUZZ_OPEN' &&
+                (
+                  (gameState.status === 'CLUE_READING' && !!gameState.buzzPenaltyEnabled && !earlyBuzzLockActive) ||
+                  (gameState.status === 'BUZZ_OPEN' && !earlyBuzzLockActive)
+                ) &&
                 !localBuzz &&
                 !optimisticBuzzing &&
                 !recoveringLocally

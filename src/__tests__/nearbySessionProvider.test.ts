@@ -203,7 +203,7 @@ describe('NearbySessionProvider', () => {
 
   it('starts a game with a real board on both sides (gameId)', () => {
     const { host, guest } = setupLobby();
-    host.run(() => host.provider.startGame({ gameId: 2 }));
+    host.run(() => host.provider.startGame({ gameId: 2, buzzPenaltyEnabled: true }));
 
     const hostStarted = lastOfType(host, 'game-started');
     const guestStarted = lastOfType(guest, 'game-started');
@@ -215,6 +215,8 @@ describe('NearbySessionProvider', () => {
     // The server was armed from the board: fixture clue count + final clue.
     expect(host.client?.state?.totalClues).toBe(6);
     expect(guest.client?.state?.totalClues).toBe(6);
+    expect(host.client?.state?.buzzPenaltyEnabled).toBe(true);
+    expect(guest.client?.state?.buzzPenaltyEnabled).toBe(true);
     expect(guest.client?.state?.finalClue).toEqual({ category: 'FJ', text: 'FJ Q', answer: 'FJ A' });
     expect(host.client?.playerId).toBe('alice');
     expect(guest.client?.playerId).toBe('bob');

@@ -1,5 +1,5 @@
 import { WebSocketTransport } from '../src/webSocketTransport';
-import type { SessionControlMessage, SessionProvider } from './sessionProvider';
+import type { SessionControlMessage, SessionProvider, StartGameOptions } from './sessionProvider';
 import type { SessionAuthority } from './sessionAuthority';
 
 /** WebSocket relay implementation of the shared room/session lifecycle. */
@@ -30,7 +30,7 @@ export class OnlineSessionProvider implements SessionProvider {
     this.socket.sendRaw({ type: 'join-room', roomCode, playerName });
   }
 
-  startGame(options: { gameId?: number; buzzerDelay?: number; textToSpeechEnabled?: boolean; resume?: object } = {}): void {
+  startGame(options: StartGameOptions = {}): void {
     this.socket.sendRaw({ type: 'start-game', ...options });
   }
 

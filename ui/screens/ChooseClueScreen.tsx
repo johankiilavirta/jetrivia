@@ -18,8 +18,6 @@ interface ChooseClueScreenProps {
   onSkipClue?: ((clueId: number) => void) | undefined;
   /** Id of a player who has disconnected. */
   disconnectedPlayerId?: string | null;
-  /** Id of the device currently hosting the game. */
-  hostPlayerId?: string | null;
   /** Id of the device waiting to promote to host. */
   promotingPlayerId?: string | null;
   /** Recovery keeps the board visible but blocks new board actions. */
@@ -41,7 +39,6 @@ export function ChooseClueScreen({
   onCellRect,
   onSkipClue,
   disconnectedPlayerId,
-  hostPlayerId,
   promotingPlayerId,
   recovering = false,
   boardAnimKey,
@@ -155,9 +152,10 @@ export function ChooseClueScreen({
           currentTurnPlayerId={isFinalWager ? null : state.currentTurnPlayerId}
           localPlayerId={localPlayerId}
           disconnectedPlayerId={disconnectedPlayerId}
-          hostPlayerId={hostPlayerId}
           promotingPlayerId={promotingPlayerId}
           judgingPlayerId={judgingPlayerId}
+          buzzes={state.buzzes}
+          showReactionTimes={state.status === 'REVEAL' && !isFinalWager}
           animationsEnabled={animationsEnabled}
           finalWager={isFinalWager}
         />

@@ -41,6 +41,10 @@ export interface Buzz {
   answer: string;
   /** Input is closed: swiped down, or the applicable answer deadline expired. */
   locked: boolean;
+  /** Time from the buzz window opening to this accepted buzz. */
+  reactionMs?: number;
+  /** This player attempted to buzz during the reading lockout. */
+  earlyBuzz?: boolean;
 }
 
 export interface GameState {
@@ -56,6 +60,8 @@ export interface GameState {
   burnedClueIds: number[];
   /** Players who have passed on the active clue via the pull-down skip. */
   passedPlayerIds?: string[];
+  /** Early attempts lock that player out for 250ms when enabled. */
+  buzzPenaltyEnabled?: boolean;
   /** Board dimensions */
   totalClues: number;
   /** Exact Round One clue ids, used for the authoritative Round Two handoff. */
@@ -87,6 +93,10 @@ export interface BuzzAction {
   /** Server-only insertion point after latency-normalized ordering.
    *  Client-sent values are always overwritten. */
   buzzPosition?: number;
+  /** Client observed this tap before its buzz window opened. */
+  earlyAttempt?: boolean;
+  /** Server-only marker copied onto the accepted buzz. */
+  earlyBuzz?: boolean;
 }
 
 /** Live keystroke sync while a buzzed player types (dispatched transiently) */

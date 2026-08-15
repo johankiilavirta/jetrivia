@@ -46,6 +46,8 @@ export interface ServerOptions {
   initialState?: GameState;
   /** Final Wager clue if available */
   finalClue?: { category: string; text: string; answer: string } | null;
+  /** Penalize a buzz during clue reading with a 250ms player lockout. */
+  buzzPenaltyEnabled?: boolean;
 }
 
 /** Actions clients are allowed to send. Timer actions are server-only. */
@@ -81,7 +83,11 @@ export function createServer(
     round1ClueIds,
     finalClue,
   } = options;
-  const initialState = options.initialState ?? createInitialState(playerNames, totalClues, finalClue, round1ClueIds);
+  const baseInitialState = options.initialState ?? createInitialState(playerNames, totalClues, finalClue, round1ClueIds);
+  const buzzPenaltyEnabled = options.buzzPenaltyEnabled ?? baseInitialState.buzzPenaltyEnabled ?? false;
+  const initialState = options.buzzPenaltyEnabled != null && baseInitialState.buzzPenaltyEnabled !== options.buzzPenaltyEnabled
+    ? { ...baseInitialState, buzzPenaltyEnabled: options.buzzPenaltyEnabled }
+    : baseInitialState;
   const server: GameServer = {
     history: createHistory(initialState),
     playerPeers: new Map(),
@@ -103,6 +109,10 @@ export function createServer(
   /** Latency-normalized elapsed time for each accepted buzz on this clue.
    *  Kept server-side so transport metadata never pollutes saved game state. */
   const buzzOrderMsByPlayer = new Map<string, number>();
+  /** Players who attempted to buzz before the current window opened. */
+  const earlyBuzzPlayerIds = new Set<string>();
+  /** Server-clock deadline for each active early-buzz penalty. */
+  const earlyBuzzLockedUntil = new Map<string, number>();
 
   /** One lock timer per unlocked buzzer during ordinary clues. */
   const answerTimerIds = new Map<string, unknown>();
@@ -131,6 +141,8 @@ export function createServer(
         const clueStartedAt = Date.now();
         clueWindowStartedAt = clueStartedAt;
         buzzOrderMsByPlayer.clear();
+        earlyBuzzPlayerIds.clear();
+        earlyBuzzLockedUntil.clear();
         if (narrationEnabled) {
           narratedClueId = server.history.current.activeClue?.id ?? null;
           phaseTimerId = timer.set(
@@ -427,15 +439,37 @@ export function createServer(
     // the server's elapsed time, with server arrival as the legacy fallback.
     if (action.type === 'BUZZ') {
       delete action.buzzPosition;
+      delete action.reactionMs;
+      delete action.earlyBuzz;
       const state = server.history.current;
+      const now = Date.now();
+      const isEarlyAttempt = action.earlyAttempt === true || state.status === 'CLUE_READING';
+      delete action.earlyAttempt;
+
+      // Early attempts never turn into accepted buzzes, even if transport
+      // delay means the message arrives just after the window opens. A tap
+      // during an existing lockout is ignored instead of extending it.
+      if (isEarlyAttempt) {
+        if (
+          state.activeClue != null &&
+          (state.status === 'CLUE_READING' || state.status === 'BUZZ_OPEN')
+        ) {
+          if (buzzPenaltyEnabled && now < (earlyBuzzLockedUntil.get(playerId) ?? 0)) return;
+          earlyBuzzPlayerIds.add(playerId);
+          if (buzzPenaltyEnabled) earlyBuzzLockedUntil.set(playerId, now + 250);
+        }
+        return;
+      }
+
       if (
         state.status === 'BUZZ_OPEN' &&
         state.activeClue != null &&
         !state.buzzes.some(buzz => buzz.playerId === playerId) &&
         buzzWindowOpenAt != null
       ) {
-        const now = Date.now();
+        if (buzzPenaltyEnabled && now < (earlyBuzzLockedUntil.get(playerId) ?? 0)) return;
         action.reactionMs = Math.max(0, now - buzzWindowOpenAt);
+        if (earlyBuzzPlayerIds.has(playerId)) action.earlyBuzz = true;
         const serverElapsedMs = clueWindowStartedAt != null
           ? Math.max(0, now - clueWindowStartedAt)
           : action.reactionMs;

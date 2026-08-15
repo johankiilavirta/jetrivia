@@ -184,7 +184,7 @@ describe('BluetoothSessionProvider', () => {
 
     host.run(() => host.provider.createRoom('Alice', 142));
     guest.run(() => guest.provider.joinRoom(142, 'Bob'));
-    host.run(() => host.provider.startGame({ gameId: 42 }));
+    host.run(() => host.provider.startGame({ gameId: 42, buzzPenaltyEnabled: true }));
 
     const hostToGuest = sentControls('HOST', 'GUEST');
     const startMessages = hostToGuest.filter(m => m.type === 'board-preload' || m.type === 'game-started');
@@ -192,6 +192,8 @@ describe('BluetoothSessionProvider', () => {
     expect((startMessages[0]?.board as { gameNumber?: number } | undefined)?.gameNumber).toBe(42);
     expect(startMessages[1]?.board).toBeUndefined();
     expect(lastOfType(guest.controls, 'game-started')?.board).toEqual(fixtures.game);
+    expect(host.client?.state?.buzzPenaltyEnabled).toBe(true);
+    expect(guest.client?.state?.buzzPenaltyEnabled).toBe(true);
   });
 
   it('lets a surviving guest promote a saved Bluetooth game and the old host rejoin', () => {

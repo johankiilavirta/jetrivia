@@ -65,6 +65,12 @@ describe('buildServerOptions', () => {
     expect(buildServerOptions(null, null, undefined, true).narrationEnabled).toBe(true);
     expect(buildServerOptions(null, null, undefined, false).narrationEnabled).toBeUndefined();
   });
+
+  it('passes an explicit buzz penalty setting through to the server', () => {
+    expect(buildServerOptions(null, null, undefined, false, true).buzzPenaltyEnabled).toBe(true);
+    expect(buildServerOptions(null, null, undefined, false, false).buzzPenaltyEnabled).toBe(false);
+    expect(buildServerOptions(null, null).buzzPenaltyEnabled).toBeUndefined();
+  });
 });
 
 describe('validateResumeState', () => {

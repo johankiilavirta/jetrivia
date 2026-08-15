@@ -364,7 +364,7 @@ describe('GameServer', () => {
     fire(); // Bob's shared-deadline timer locks his typed answer
     expect(server.history.current.status).toBe('REVEAL');
     expect(server.history.current.buzzes).toEqual([
-      { playerId: 'bob', answer: 'PLUTO', locked: true },
+      { playerId: 'bob', answer: 'PLUTO', locked: true, reactionMs: 0 },
     ]);
   });
 
@@ -639,7 +639,7 @@ describe('GameServer', () => {
     fire(1); // bob's lock timer fires before he locks
 
     const buzz = server.history.current.buzzes[0]!;
-    expect(buzz).toEqual({ playerId: 'bob', answer: 'HALF TY', locked: true });
+    expect(buzz).toEqual({ playerId: 'bob', answer: 'HALF TY', locked: true, reactionMs: 0 });
   });
 
   it('cannot lock or type for the opponent', () => {
@@ -663,7 +663,7 @@ describe('GameServer', () => {
     p1.send('host', JSON.stringify({ type: 'LOCK_ANSWER', playerId: 'bob', answer: 'HIJACK' }));
 
     expect(server.history.current.buzzes).toEqual([
-      { playerId: 'bob', answer: '', locked: false },
+      { playerId: 'bob', answer: '', locked: false, reactionMs: 0 },
     ]);
   });
 
@@ -725,8 +725,8 @@ describe('GameServer', () => {
     const reveal = lastStateFrom(p1Messages).state;
     expect(reveal.status).toBe('REVEAL');
     expect(reveal.buzzes).toEqual([
-      { playerId: 'bob', answer: 'WRONG GUESS', locked: true },
-      { playerId: 'alice', answer: 'RIGHT ANSWER', locked: true },
+      { playerId: 'bob', answer: 'WRONG GUESS', locked: true, reactionMs: 0 },
+      { playerId: 'alice', answer: 'RIGHT ANSWER', locked: true, reactionMs: 0 },
     ]);
     expect(count()).toBe(0); // no timers during the reveal
 
@@ -777,6 +777,7 @@ describe('GameServer buzz reaction time', () => {
       firstBuzzCount: 1,
       reactionMsTotal: 750,
     });
+    expect(server.history.current.buzzes[0]).toMatchObject({ reactionMs: 750 });
 
     now = 103_000;
     p1.send('host', JSON.stringify({ type: 'BUZZ' }));
@@ -785,6 +786,67 @@ describe('GameServer buzz reaction time', () => {
       firstBuzzCount: 0,
       reactionMsTotal: 3000,
     });
+  });
+
+  it('locks an early buzzer out for 250ms and marks the eventual reaction time', () => {
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], {
+      timer,
+      buzzPenaltyEnabled: true,
+    });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    expect(server.history.current.buzzPenaltyEnabled).toBe(true);
+
+    now = 2_000;
+    p2.send('host', JSON.stringify({ type: 'BUZZ', earlyAttempt: true }));
+    expect(server.history.current.buzzes).toEqual([]);
+
+    now = 2_050;
+    p2.send('host', JSON.stringify({ type: 'BUZZ', earlyAttempt: true }));
+
+    now = 2_100;
+    fire(); // window opens while Bob still has 150ms of lockout left
+
+    now = 2_200;
+    p2.send('host', JSON.stringify({ type: 'BUZZ' }));
+    expect(server.history.current.buzzes).toEqual([]);
+
+    now = 2_250;
+    p2.send('host', JSON.stringify({ type: 'BUZZ' }));
+    expect(server.history.current.buzzes).toEqual([
+      {
+        playerId: 'bob',
+        answer: '',
+        locked: false,
+        reactionMs: 150,
+        earlyBuzz: true,
+      },
+    ]);
+  });
+
+  it('does not trust a client-forged early-buzz display marker', () => {
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], { timer });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    fire();
+    p2.send('host', JSON.stringify({ type: 'BUZZ', earlyBuzz: true }));
+
+    expect(server.history.current.buzzes[0]?.earlyBuzz).toBeUndefined();
   });
 
   it('orders buzzes by client clue-receipt delta instead of server arrival', () => {
