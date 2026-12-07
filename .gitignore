@@ -8,3 +8,5 @@ private-question-files/
 # Question data stays local (the relay Docker build copies it from disk)
 data/seasons/
 data/seasonFiles.ts
+
+.DS_Store
