@@ -18,12 +18,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/gameplay.gif" width="100%" alt="Two phones pair with room code 247, reveal the categories, then both players buzz in on a Physics clue">
+  <img src="docs/media/gameplay.webp" width="100%" alt="Two phones pair with room code 247, reveal the categories, then both players buzz in on a Physics clue">
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/final-wager.gif" alt="Both players wager, answer the Final clue, and the host judges the answers"></td>
+    <td width="50%"><img src="docs/media/final-wager.webp" alt="Both players wager, answer the Final clue, and the host judges the answers"></td>
     <td width="50%"><img src="docs/media/game-over.png" alt="Game over screen with final scores, accuracy and a score-over-time chart"></td>
   </tr>
   <tr>
