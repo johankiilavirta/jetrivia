@@ -22,7 +22,8 @@ import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { Board } from '../components/Board';
-import { demoBoard, type BoardDefinition } from '../fixtures/board';
+import type { BoardDefinition } from '../../data/boardTypes';
+import { demoBoard } from '../fixtures/board';
 
 export interface LobbyPlayer {
   peerId: string;

@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { BoardDefinition } from '../fixtures/board';
+import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { fit as computeFit } from './AutoFitText';
 import { BoardCell, type CellRect } from './BoardCell';

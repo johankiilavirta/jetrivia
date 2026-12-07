@@ -6,9 +6,7 @@
  * and this module retains the board conversion helpers used by the UI.
  */
 
-import type { BoardDefinition } from '../ui/fixtures/board';
-import { clueIdAt } from '../ui/fixtures/board';
-import type { ClueContent } from '../ui/fixtures/clues';
+import { clueIdAt, type BoardDefinition, type ClueContent } from './boardTypes';
 import { getImportedGameCount, loadImportedGame } from './importedGameStore';
 import { STARTER_GAME } from './starterGame';
 import { sanitizeText } from '../engine/sanitizeText';
