@@ -4,13 +4,11 @@ iPhone/web app for Jeopardy-inspired trivia games through local Bluetooth or thr
 
 ![Two phones pair, buzz in and answer a clue, then play Final Wager to the game-over stats](docs/media/demo.webp)
 
-- **Bluetooth, Apple Multipeer Connectivity or internet:** the game engine is abstracted from the network layer
-- **Automatic reconnection and host failover:** if the host phone drops offline, the other phone takes over the game
-- **Fair buzzing:** each phone times its own buzz, so network lag and being the host don't decide who wins
-- **Early-buzz penalty and reaction times**, like the lockout on the show
+- **Play nearby or online:** phones connect directly over Bluetooth or Apple Multipeer Connectivity with no Wi-Fi, or over the internet from anywhere
+- **Automatic reconnection and host failover** for peer-to-peer Bluetooth games
+- **Fair buzzer:** the fastest tap wins no matter whose phone is hosting or how laggy the connection is. Buzzing early locks you out briefly, and each buzz shows its reaction time
+- **Swipe to undo/redo** any judging call
 - **Upload your own question bank** as JSON ([format](QUESTION_FILES.md)); one original game is built in
-- **Final Wager** with wager limits enforced as you type
-- **Swipe to undo/redo** judging
 - **Clues read aloud** with text-to-speech
 - **Local match history** with score charts
 
