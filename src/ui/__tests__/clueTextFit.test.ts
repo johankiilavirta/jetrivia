@@ -5,7 +5,7 @@ import {
   initialClueFontSearch,
   MIN_CLUE_FONT_SIZE,
   nextClueFontSearch,
-} from '../../ui/screens/clueTextFit.js';
+} from '../screens/clueTextFit.js';
 
 describe('clue text fitting', () => {
   it('finds the largest fitting size in a few bounded layout passes', () => {

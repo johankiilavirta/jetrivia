@@ -21,7 +21,7 @@ import {
   recordOngoingMatch,
   removeOngoingMatch,
   type MatchResult,
-} from '../../session/matchHistory';
+} from '../matchHistory';
 
 function match(id: string, overrides: Partial<MatchResult> = {}): MatchResult {
   const players = overrides.players ?? [

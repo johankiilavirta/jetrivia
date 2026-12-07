@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LocalGameHost } from '../../session/localGameHost';
-import { createClient, sendAction } from '../client.js';
-import type { Timer } from '../server.js';
+import { LocalGameHost } from '../localGameHost';
+import { createClient, sendAction } from '../../engine/client.js';
+import type { Timer } from '../../engine/server.js';
 
 function controlledTimer() {
   let nextId = 1;

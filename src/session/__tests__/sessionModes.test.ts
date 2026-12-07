@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAutoRejoinAfterPeerDisconnect, isLocalSessionMode } from '../../session/sessionProvider';
+import { canAutoRejoinAfterPeerDisconnect, isLocalSessionMode } from '../sessionProvider';
 
 describe('isLocalSessionMode', () => {
   it('is true for nearby and bluetooth only', () => {

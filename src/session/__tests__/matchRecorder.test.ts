@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createInitialState } from '../reducer.js';
-import type { GameState } from '../types.js';
-import { MatchRecorder, type SessionPersistenceStore } from '../../session/matchRecorder';
-import type { SavedSession } from '../../session/sessionStore';
+import { createInitialState } from '../../engine/reducer.js';
+import type { GameState } from '../../engine/types.js';
+import { MatchRecorder, type SessionPersistenceStore } from '../matchRecorder';
+import type { SavedSession } from '../sessionStore';
 
 function makePersistence(enabled = true): SessionPersistenceStore {
   return {

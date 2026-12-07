@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   shouldCommitSkip,
   verticalClueGesture,
-} from '../../ui/screens/clueGestures.js';
+} from '../screens/clueGestures.js';
 
 describe('vertical clue gestures', () => {
   it('gives a visible keyboard first claim on every downward drag', () => {

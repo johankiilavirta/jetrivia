@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitPresenterClueText } from '../../ui/screens/cluePresenter.js';
+import { splitPresenterClueText } from '../screens/cluePresenter.js';
 
 describe('presenter clue text', () => {
   it('separates a standard presenter direction from the clue', () => {

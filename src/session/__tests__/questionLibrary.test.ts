@@ -13,7 +13,7 @@ vi.mock('expo-file-system', () => ({
   Paths: { document: {} },
 }));
 
-import { compareQuestionOrder, isValidGameData } from '../../session/questionLibrary';
+import { compareQuestionOrder, isValidGameData } from '../questionLibrary';
 
 const validGame = {
   gameNumber: 1,

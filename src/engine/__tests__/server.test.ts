@@ -343,6 +343,7 @@ describe('GameServer', () => {
   });
 
   it('judges a typed answer when the other player passes', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
     const { timer, fire, pendingMs } = createMockTimer();
     const host = new MockTransport('host');
     const server = createServer(host, ['Alice', 'Bob'], { timer });
@@ -622,6 +623,7 @@ describe('GameServer', () => {
   });
 
   it('timer-fired lock keeps the last synced text', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
     const { timer, fire } = createMockTimer();
     const host = new MockTransport('host');
     const server = createServer(host, ['Alice', 'Bob'], { timer });
@@ -643,6 +645,7 @@ describe('GameServer', () => {
   });
 
   it('cannot lock or type for the opponent', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
     const { timer, fire } = createMockTimer();
     const host = new MockTransport('host');
     const server = createServer(host, ['Alice', 'Bob'], { timer });
@@ -691,6 +694,7 @@ describe('GameServer', () => {
   });
 
   it('full happy path: both buzz, both answer, judging walks buzz order', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
     const { timer, fire, count } = createMockTimer();
     const host = new MockTransport('host');
     createServer(host, ['Alice', 'Bob'], { timer });

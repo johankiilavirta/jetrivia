@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createClient, sendAction, type GameClient } from '../client.js';
-import { createInitialState } from '../reducer.js';
+import { createClient, sendAction, type GameClient } from '../../engine/client.js';
+import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
-import type { SessionControlMessage } from '../../session/sessionProvider';
+import type { SessionControlMessage } from '../sessionProvider';
 
 const bus = vi.hoisted(() => {
   interface Device {
@@ -118,7 +118,7 @@ vi.mock('../../data/gameLoader', () => ({
   getRandomGameNumber: () => 1,
 }));
 
-import { BluetoothSessionProvider } from '../../session/bluetoothSessionProvider';
+import { BluetoothSessionProvider } from '../bluetoothSessionProvider';
 
 const auth = (epoch: number, leaderId = `leader-${epoch}`) => ({ roomId: 'room-a', epoch, leaderId });
 
