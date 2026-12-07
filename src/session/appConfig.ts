@@ -10,6 +10,7 @@ import { NearbySessionProvider } from './nearbySessionProvider';
 import { OnlineSessionProvider } from './onlineSessionProvider';
 import { DEFAULT_RELAY_HOST } from './relayDefaults';
 import type { SessionMode, SessionProvider } from './sessionProvider';
+
 export {
   CONNECTION_TIMEOUT_MS,
   DEMOTION_PROMOTE_GRACE_MS,
