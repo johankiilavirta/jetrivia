@@ -44,7 +44,7 @@ import {
   createSessionProvider,
   parseBuzzerDelay,
 } from './session/appConfig';
-import { AppPreferencesProvider, useAppPreferencesState } from './session/AppPreferencesContext';
+import { AppPreferencesProvider, useAppPreferencesState } from './ui/preferences/AppPreferencesContext';
 import { DemoHarness } from './ui/demo/DemoHarness';
 import { NetworkedGame } from './ui/networked/NetworkedGame';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';

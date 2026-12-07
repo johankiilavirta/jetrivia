@@ -6,13 +6,13 @@ import {
   UI_LAB,
   randomPlayerName,
   relayHostFromConfig,
-} from './appConfig';
-import { triggerBuzzFeedback } from './buzzFeedback';
+} from '../../session/appConfig';
+import { triggerBuzzFeedback } from '../../session/buzzFeedback';
 import {
   importQuestionFile,
   initializeQuestionLibrary,
   type QuestionLibraryInfo,
-} from './questionLibrary';
+} from '../../session/questionLibrary';
 import {
   loadPlayerName,
   loadPreferredConnectionMode,
@@ -23,8 +23,8 @@ import {
   saveTextToSpeechEnabled,
   saveVibrationEnabled,
   type PreferredConnectionMode,
-} from './sessionStore';
-import { initializeTtsCache } from './ttsCache';
+} from '../../session/sessionStore';
+import { initializeTtsCache } from '../../session/ttsCache';
 
 export interface AppPreferences {
   playerName: string;
@@ -49,32 +49,7 @@ export interface AppPreferences {
   importQuestions: () => void;
 }
 
-const noop = () => {};
-
-const DEFAULT_APP_PREFERENCES: AppPreferences = {
-  playerName: '',
-  setPlayerName: noop,
-  connectionMode: ONLINE_PLAY_ENABLED ? 'online' : 'bluetooth',
-  setConnectionMode: noop,
-  onlinePlayEnabled: ONLINE_PLAY_ENABLED,
-  relayHost: relayHostFromConfig,
-  setRelayHost: noop,
-  relayPort: '8787',
-  setRelayPort: noop,
-  vibrationEnabled: false,
-  setVibrationEnabled: noop,
-  textToSpeechEnabled: false,
-  setTextToSpeechEnabled: noop,
-  animationsEnabled: true,
-  setAnimationsEnabled: noop,
-  visibleCategories: 6,
-  setVisibleCategories: noop,
-  questionLibrary: null,
-  questionImportStatus: null,
-  importQuestions: noop,
-};
-
-export const AppPreferencesContext = createContext<AppPreferences>(DEFAULT_APP_PREFERENCES);
+export const AppPreferencesContext = createContext<AppPreferences | null>(null);
 
 export interface UseAppPreferencesOptions {
   /** Called after a new question library is successfully imported. */
@@ -238,5 +213,9 @@ export function AppPreferencesProvider({ value, children }: AppPreferencesProvid
 }
 
 export function useAppPreferences(): AppPreferences {
-  return useContext(AppPreferencesContext);
+  const preferences = useContext(AppPreferencesContext);
+  if (!preferences) {
+    throw new Error('useAppPreferences must be used within an AppPreferencesProvider');
+  }
+  return preferences;
 }

@@ -16,7 +16,7 @@ import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import type { CellRect } from '../components/BoardCell';
 import { colors, type as typeTokens } from '../theme/tokens';
-import { useAppPreferences } from '../../session/AppPreferencesContext';
+import { useAppPreferences } from '../preferences/AppPreferencesContext';
 
 const SCREEN_TOP_PADDING = 64;
 const SCREEN_SIDE_PADDING = 32;

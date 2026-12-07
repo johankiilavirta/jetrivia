@@ -15,7 +15,7 @@ import { sanitizeText } from '../../engine/sanitizeText';
 import { loadGameIndex, type GameData } from '../../data/gameLoader';
 import { nextCompleteGameNumber } from '../../data/gameSelection';
 import type { SessionMode } from '../../session/sessionProvider';
-import { useAppPreferences } from '../../session/AppPreferencesContext';
+import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import { colors, grid, type as typeTokens } from '../theme/tokens';

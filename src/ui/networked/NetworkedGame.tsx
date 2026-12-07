@@ -23,7 +23,7 @@ import { ChooseClueScreen } from '../screens/ChooseClueScreen';
 import { ClueScreen } from '../screens/ClueScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { colors, type as typeTokens } from '../theme/tokens';
-import { useAppPreferences } from '../../session/AppPreferencesContext';
+import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { useBuzzAndAnswer } from './useBuzzAndAnswer';
 import { useVisibleGameState } from './useVisibleGameState';
 

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { SessionMode } from '../../session/sessionProvider';
-import { useAppPreferences } from '../../session/AppPreferencesContext';
+import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 
 const SETTINGS_COMMIT = 60;
