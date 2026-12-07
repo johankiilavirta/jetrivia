@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runDevRoom, type DevRoomHost, type SessionDevRoomOptions } from '../../session/devRoom';
+import { runDevRoom, type DevRoomHost, type SessionDevRoomOptions } from '../devRoom';
 import type {
   SessionControlMessage,
   SessionProvider,
   StartGameOptions,
-} from '../../session/sessionProvider';
+} from '../sessionProvider';
 
 class FakeProvider implements SessionProvider {
   readonly mode = 'online' as const;
