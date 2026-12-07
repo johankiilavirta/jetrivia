@@ -31,3 +31,11 @@ export interface SessionProvider extends Transport {
   onControlMessage(cb: (message: SessionControlMessage) => void): void;
   onError(cb: (message: string) => void): void;
 }
+
+export function canAutoRejoinAfterPeerDisconnect(session: { isHost: boolean; mode: SessionMode }): boolean {
+  return !session.isHost && (session.mode === 'nearby' || session.mode === 'bluetooth');
+}
+
+export function isLocalSessionMode(mode: SessionMode): boolean {
+  return mode === 'nearby' || mode === 'bluetooth';
+}
