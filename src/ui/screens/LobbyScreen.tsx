@@ -4,23 +4,19 @@ import {
   Easing,
   PanResponder,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { sanitizeText } from '../../engine/sanitizeText';
-import { loadGameIndex, type GameData } from '../../data/gameLoader';
-import { nextCompleteGameNumber } from '../../data/gameSelection';
+import type { GameData } from '../../data/gameLoader';
 import type { SessionMode } from '../../session/sessionProvider';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
-import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
-import { NumberKeyboard } from '../components/NumberKeyboard';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { Board } from '../components/Board';
 import { demoBoard } from '../fixtures/board';
+import { LobbySettingsPanel, type LobbySettingsPanelHandle } from '../components/lobby/LobbySettingsPanel';
 import { LobbySlotBug, type LobbyPlayer } from '../components/lobby/LobbySlotBug';
 import { useLobbyGameInfo } from '../components/lobby/useLobbyGameInfo';
 
@@ -59,9 +55,6 @@ const EXIT_COMMIT_DISTANCE = 100;
 const EXIT_COMMIT_VELOCITY = 0.5;
 const START_COMMIT_DISTANCE = 90;
 const START_COMMIT_VELOCITY = 0.5;
-// Settings may be pulled down from the top of their scroll content to dismiss.
-// Individual field responders take precedence while their keyboards are open.
-const ENABLE_SETTINGS_VERTICAL_DISMISS = true;
 const EMPTY_BURNED: number[] = [];
 
 // ─── Main lobby screen ─────────────────────────────────────────────────────
@@ -71,6 +64,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const prefs = useAppPreferences();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const settingsPanelRef = useRef<LobbySettingsPanelHandle | null>(null);
   const {
     fallbackGameId,
     getCachedGameInfo,
@@ -111,11 +105,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
 
   const contentOpacity = useRef(new Animated.Value(1)).current;
   const codeVisible = useRef(new Animated.Value(0)).current;
-  const setupScrollRef = useRef<ScrollView | null>(null);
-  const advancedYRef = useRef(0);
-  const gameIdLayoutRef = useRef({ y: 0, height: 0 });
-  const gameIdSwipeStartRef = useRef(0);
-  const gameIdSwipeActiveRef = useRef(false);
   const fadeStartedRef = useRef(false);
   const pageX = useRef(new Animated.Value(0)).current;
   const gestureAxisRef = useRef<'horizontal' | 'vertical' | null>(null);
@@ -136,195 +125,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const sessionModeRef = useRef(props.sessionMode);
   sessionModeRef.current = props.sessionMode;
 
-  // Settings: phase-1 = gradient grows from bottom; phase-2 = content fades in.
   const categoriesVisible = useRef(new Animated.Value(0)).current;
-  const gradientH = useRef(new Animated.Value(0)).current;
-  const settingsContentOpacity = useRef(new Animated.Value(0)).current;
-  const settingsDragX = useRef(new Animated.Value(0)).current;
-  const settingsDragY = useRef(new Animated.Value(0)).current;
-  const settingsDragYRef = useRef(0);
-  const settingsAxisRef = useRef<'horizontal' | 'vertical' | null>(null);
-  const settingsScrollOffsetRef = useRef(0);
-  const settingsClosingRef = useRef(false);
-  const [settingsContentH, setSettingsContentH] = useState(0);
-  const [settingsScrollH, setSettingsScrollH] = useState(0);
-  const [gameIdGestureActive, setGameIdGestureActive] = useState(false);
-  const [buzzerDelayGestureActive, setBuzzerDelayGestureActive] = useState(false);
-  const buzzerDelayStartRef = useRef(-1);
-  const buzzerDelayValueRef = useRef(props.buzzerDelay ?? '-1');
-  buzzerDelayValueRef.current = props.buzzerDelay ?? '-1';
-  const buzzerDelayChangeRef = useRef(props.onBuzzerDelayChange);
-  buzzerDelayChangeRef.current = props.onBuzzerDelayChange;
-  const buzzerDelaySwipeActiveRef = useRef(false);
-  const [keyboardField, setKeyboardField] = useState<'gameId' | 'buzzerDelay'>('gameId');
-  const keyboardFieldRef = useRef<'gameId' | 'buzzerDelay'>('gameId');
-  const buzzerDelayLayoutRef = useRef({ y: 0, height: 0 });
-  const gameIdTouchReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const gameIdValueRef = useRef(props.gameId);
-  gameIdValueRef.current = props.gameId;
-  const gameIdChangeRef = useRef(props.onGameIdChange);
-  gameIdChangeRef.current = props.onGameIdChange;
-
-  const beginGameIdTouch = useCallback(() => {
-    if (gameIdTouchReleaseTimerRef.current) {
-      clearTimeout(gameIdTouchReleaseTimerRef.current);
-      gameIdTouchReleaseTimerRef.current = null;
-    }
-    setGameIdGestureActive(true);
-  }, []);
-
-  const endGameIdTouch = useCallback(() => {
-    if (gameIdTouchReleaseTimerRef.current) clearTimeout(gameIdTouchReleaseTimerRef.current);
-    // Keep the ScrollView locked through the responder handoff and Pressable
-    // release so it cannot steal the tail of a vertical picker gesture.
-    gameIdTouchReleaseTimerRef.current = setTimeout(() => {
-      gameIdTouchReleaseTimerRef.current = null;
-      setGameIdGestureActive(false);
-    }, 120);
-  }, []);
-
-  // ── Keyboard sheet for game # entry ──────────────────────────────────────
-
-  const sheet = useKeyboardSheet(
-    () => {
-      const layout = keyboardFieldRef.current === 'buzzerDelay'
-        ? buzzerDelayLayoutRef.current
-        : gameIdLayoutRef.current;
-      if (!layout.height) return;
-      const keyboardTop = height - sheet.panelHeight;
-      const targetTop = (keyboardTop - layout.height) / 2;
-      const y = Math.max(0, layout.y - targetTop);
-      requestAnimationFrame(() => {
-        setupScrollRef.current?.scrollTo({ y, animated: true });
-      });
-    },
-    () => setKeyboardField('gameId'),
-  );
-
-  const insertGameIdDigit = useCallback((digit: string) => {
-    if (keyboardFieldRef.current === 'buzzerDelay') {
-      const current = !props.buzzerDelay || Number(props.buzzerDelay) < 0 ? '' : props.buzzerDelay;
-      if (digit === '.' && current.includes('.')) return;
-      props.onBuzzerDelayChange?.(`${current}${digit}`.replace(/[^0-9.]/g, '').replace(/^0+(?=\d)/, ''));
-      return;
-    }
-    props.onGameIdChange?.(`${props.gameId ?? ''}${digit}`.replace(/\D/g, '').replace(/^0+/, '').slice(0, 6));
-  }, [props]);
-
-  const backspaceGameId = useCallback(() => {
-    if (keyboardFieldRef.current === 'buzzerDelay') {
-      const current = !props.buzzerDelay || Number(props.buzzerDelay) < 0 ? '' : props.buzzerDelay;
-      props.onBuzzerDelayChange?.(current.slice(0, -1) || '-1');
-      return;
-    }
-    props.onGameIdChange?.((props.gameId ?? '').slice(0, -1));
-  }, [props]);
-
-  const updateGameIdFromSwipe = useCallback((dy: number, vy: number) => {
-    const start = gameIdSwipeStartRef.current;
-    const direction: -1 | 1 = dy < 0 ? 1 : -1;
-    // Distance gives deliberate steps; velocity adds momentum while the
-    // finger is still down, so a faster swipe visibly advances faster.
-    const distanceSteps = Math.floor(Math.abs(dy) / 28);
-    // PanResponder velocities are expressed in roughly px/ms (the same
-    // scale used by the sheet's 0.7 swipe threshold). A quick flick therefore
-    // adds several valid-game steps while a slow drag stays distance-driven.
-    const momentumSteps = Math.floor(Math.abs(vy) * 4);
-    const steps = Math.max(1, distanceSteps + momentumSteps);
-    const next = nextCompleteGameNumber(
-      start,
-      direction,
-      steps,
-      loadGameIndex().totalGames,
-      getCachedGameInfo,
-      0,
-    );
-    if (String(next) !== gameIdValueRef.current) gameIdChangeRef.current?.(String(next));
-  }, [getCachedGameInfo]);
-
-  const gameIdResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_event, gesture) =>
-      Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.35,
-    onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-      Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.35,
-    onPanResponderGrant: () => {
-      beginGameIdTouch();
-      const current = Number(gameIdValueRef.current);
-      gameIdSwipeStartRef.current = Number.isFinite(current) && current >= 0
-        ? current
-        : fallbackGameId;
-      gameIdSwipeActiveRef.current = false;
-    },
-    onPanResponderMove: (_event, gesture) => {
-      gameIdSwipeActiveRef.current = true;
-      updateGameIdFromSwipe(gesture.dy, gesture.vy);
-    },
-    onPanResponderRelease: () => {
-      // Let a Pressable release that follows this responder event know that
-      // it was a swipe, not a tap. Clear shortly afterward for the next tap.
-      gameIdSwipeActiveRef.current = true;
-      endGameIdTouch();
-      setTimeout(() => { gameIdSwipeActiveRef.current = false; }, 100);
-    },
-    onPanResponderTerminate: () => {
-      gameIdSwipeActiveRef.current = true;
-      endGameIdTouch();
-      setTimeout(() => { gameIdSwipeActiveRef.current = false; }, 100);
-    },
-  }), [beginGameIdTouch, endGameIdTouch, fallbackGameId, updateGameIdFromSwipe]);
-
-  const buzzerDelayResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_event, gesture) =>
-      Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.35,
-    onMoveShouldSetPanResponderCapture: (_event, gesture) =>
-      Math.abs(gesture.dy) > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.35,
-    onPanResponderGrant: () => {
-      setBuzzerDelayGestureActive(true);
-      const current = Number(buzzerDelayValueRef.current);
-      buzzerDelayStartRef.current = Number.isFinite(current) && current >= -1 ? current : -1;
-    },
-    onPanResponderMove: (_event, gesture) => {
-      buzzerDelaySwipeActiveRef.current = true;
-      const start = buzzerDelayStartRef.current;
-      const direction = gesture.dy < 0 ? 1 : -1;
-      const steps = Math.max(1, Math.floor(Math.abs(gesture.dy) / 28));
-      const next = start < 0
-        ? (direction > 0 ? 0 : -1)
-        : start === 0 && direction < 0
-          ? -1
-          : Math.max(0, Math.round((start + direction * steps * 0.5) * 2) / 2);
-      buzzerDelayChangeRef.current?.(String(next));
-    },
-    onPanResponderRelease: () => {
-      buzzerDelaySwipeActiveRef.current = true;
-      setBuzzerDelayGestureActive(false);
-      setTimeout(() => { buzzerDelaySwipeActiveRef.current = false; }, 100);
-    },
-    onPanResponderTerminate: () => {
-      buzzerDelaySwipeActiveRef.current = true;
-      setBuzzerDelayGestureActive(false);
-      setTimeout(() => { buzzerDelaySwipeActiveRef.current = false; }, 100);
-    },
-  }), []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      if (!sheet.visible) return;
-      if (/^\d$/.test(e.key)) {
-        e.preventDefault();
-        insertGameIdDigit(e.key);
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        backspaceGameId();
-      } else if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        sheet.close();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [backspaceGameId, sheet, insertGameIdDigit]);
 
   // ── Code label fade-swap on canStart (only after initial reveal) ─────────
   useEffect(() => {
@@ -501,55 +302,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
       useNativeDriver: true,
     }).start();
   }, [pageX, startDragY]);
-
-  const openSettings = useCallback(() => {
-    sheet.close();
-    settingsClosingRef.current = false;
-    gradientH.setValue(0);
-    settingsContentOpacity.setValue(0);
-    setShowAdvanced(true);
-    // Phase 1: gradient grows from bottom to cover full screen.
-    Animated.timing(gradientH, {
-      toValue: height,
-      duration: 380,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      // Phase 2: settings content fades in.
-      Animated.timing(settingsContentOpacity, {
-        toValue: 1,
-        duration: 220,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }).start();
-    });
-  }, [gradientH, settingsContentOpacity, height, sheet]);
-
-  const closeSettings = useCallback(() => {
-    if (settingsClosingRef.current) return;
-    settingsClosingRef.current = true;
-    sheet.close();
-    // Phase 1: fade out content.
-    Animated.timing(settingsContentOpacity, {
-      toValue: 0,
-      duration: 140,
-      easing: Easing.in(Easing.ease),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      // Phase 2: gradient shrinks back down.
-      Animated.timing(gradientH, {
-        toValue: 0,
-        duration: 300,
-        easing: Easing.inOut(Easing.ease),
-        useNativeDriver: false,
-      }).start(({ finished: f }) => {
-        if (f) setShowAdvanced(false);
-        else settingsClosingRef.current = false;
-      });
-    });
-  }, [gradientH, settingsContentOpacity, sheet]);
 
   const leaveLobby = useCallback((_direction: -1 | 1) => {
     if (leavingRef.current) return;
@@ -785,386 +537,38 @@ export function LobbyScreen(props: LobbyScreenProps) {
                   slotIndex={i}
                   localIsHost={props.isHost}
                   settingsOpen={showAdvanced}
-                  onSettings={() => { if (showAdvanced) closeSettings(); else openSettings(); }}
+                  onSettings={() => {
+                    if (showAdvanced) settingsPanelRef.current?.close();
+                    else setShowAdvanced(true);
+                  }}
                   onKick={() => { if (player) props.onKickPlayer?.(player.peerId); }}
                 />
               ))}
             </View>
           </View>
 
-          {/* Settings panel — phase 1: gradient grows from bottom; phase 2: content fades in */}
-          {props.isHost && showAdvanced && (() => {
-            const SETTINGS_COMMIT = 60;
-            // The settings content is a nested ScrollView. Capture a downward
-            // pull only when that view is already at its top edge; otherwise
-            // the ScrollView can take the responder back mid-drag and make
-            // the top chevron flicker.
-            const shouldCaptureSettingsDismiss = (gesture: { dx: number; dy: number }) => {
-              const isDown =
-                ENABLE_SETTINGS_VERTICAL_DISMISS &&
-                gesture.dy > 10 &&
-                Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.5 &&
-                settingsScrollOffsetRef.current <= 0;
-              const isHorizontal =
-                Math.abs(gesture.dx) > 10 &&
-                Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5;
-              return isDown || isHorizontal;
-            };
-            const settingsPanResponder = PanResponder.create({
-              onMoveShouldSetPanResponder: (_e, gesture) => shouldCaptureSettingsDismiss(gesture),
-              onMoveShouldSetPanResponderCapture: (_e, gesture) => shouldCaptureSettingsDismiss(gesture),
-              onPanResponderGrant: () => {
-                settingsAxisRef.current = null;
-                settingsDragYRef.current = 0;
-                settingsDragX.setValue(0);
-                settingsDragY.setValue(0);
-              },
-              onPanResponderMove: (_e, gesture) => {
-                if (!settingsAxisRef.current) {
-                  if (Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5) {
-                    settingsAxisRef.current = 'horizontal';
-                  } else if (ENABLE_SETTINGS_VERTICAL_DISMISS && gesture.dy > 0) {
-                    settingsAxisRef.current = 'vertical';
-                  }
-                }
-                if (settingsAxisRef.current === 'horizontal') {
-                  settingsDragX.setValue(gesture.dx);
-                } else if (ENABLE_SETTINGS_VERTICAL_DISMISS && settingsAxisRef.current === 'vertical') {
-                  settingsDragYRef.current = Math.max(0, gesture.dy);
-                  settingsDragY.setValue(Math.max(0, gesture.dy));
-                }
-              },
-              onPanResponderRelease: (_e, gesture) => {
-                const committed =
-                  (settingsAxisRef.current === 'horizontal' && (Math.abs(gesture.dx) > SETTINGS_COMMIT || Math.abs(gesture.vx) > 0.7)) ||
-                  (ENABLE_SETTINGS_VERTICAL_DISMISS && settingsAxisRef.current === 'vertical' && (gesture.dy > SETTINGS_COMMIT || gesture.vy > 0.7));
-                settingsAxisRef.current = null;
-                settingsDragYRef.current = 0;
-                settingsDragX.setValue(0);
-                settingsDragY.setValue(0);
-                if (committed) closeSettings();
-              },
-              onPanResponderTerminate: () => {
-                settingsAxisRef.current = null;
-                settingsDragYRef.current = 0;
-                settingsDragX.setValue(0);
-                settingsDragY.setValue(0);
-              },
-              onPanResponderTerminationRequest: () => false,
-            });
-
-            // Chevron interpolations — mirror lobby pattern exactly.
-            // Drag LEFT  → right-side ">" chevron slides in from the right
-            const settingsLeftDragChevOpacity = settingsDragX.interpolate({ inputRange: [-SETTINGS_COMMIT, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' });
-            const settingsLeftDragChevTransX = settingsDragX.interpolate({ inputRange: [-SETTINGS_COMMIT, 0], outputRange: [0, 68], extrapolate: 'clamp' });
-            // Drag RIGHT → left-side  "<" chevron slides in from the left
-            const settingsRightDragChevOpacity = settingsDragX.interpolate({ inputRange: [0, 20, SETTINGS_COMMIT], outputRange: [0, 0.4, 1], extrapolate: 'clamp' });
-            const settingsRightDragChevTransX = settingsDragX.interpolate({ inputRange: [0, SETTINGS_COMMIT], outputRange: [-68, 0], extrapolate: 'clamp' });
-            // Drag DOWN  → top-centre "v" chevron follows the finger down
-            const settingsDownChevOpacity = settingsDragY.interpolate({ inputRange: [0, 20, SETTINGS_COMMIT], outputRange: [0, 0.4, 1], extrapolate: 'clamp' });
-            const settingsDownChevTransY = settingsDragY.interpolate({ inputRange: [0, SETTINGS_COMMIT], outputRange: [-68, 0], extrapolate: 'clamp' });
-            return (
-              <View style={StyleSheet.absoluteFill} {...settingsPanResponder.panHandlers}>
-                {/* Phase 1: dark gradient grows upward from the very bottom */}
-                <Animated.View
-                  pointerEvents="none"
-                  style={[styles.settingsGradientWrap, { height: gradientH }]}
-                >
-                  {/* Soft fade at the leading (top) edge */}
-                  <LinearGradient
-      colors={[colors.backgroundTransparent, colors.background]}
-                    style={styles.settingsGradientEdge}
-                    pointerEvents="none"
-                  />
-                  {/* Solid fill behind the fade so the screen is fully covered */}
-                  <View style={styles.settingsGradientSolid} />
-                </Animated.View>
-
-                {/* Phase 2: content fades in once gradient covers screen */}
-                <Animated.View
-                  style={[StyleSheet.absoluteFill, { opacity: settingsContentOpacity }]}
-                >
-                {/* Drag-left → right-side ">" chevron */}
-                <Animated.View pointerEvents="none" style={[styles.exitIcon, styles.exitIconRight, { opacity: settingsLeftDragChevOpacity, transform: [{ translateX: settingsLeftDragChevTransX }] }]}>
-                  <View style={styles.chevron}>
-                    <View style={[styles.chevronStroke, styles.chevronTop]} />
-                    <View style={[styles.chevronStroke, styles.chevronBottom]} />
-                  </View>
-                </Animated.View>
-                {/* Drag-right → left-side "<" chevron */}
-                <Animated.View pointerEvents="none" style={[styles.exitIcon, styles.exitIconLeft, { opacity: settingsRightDragChevOpacity, transform: [{ translateX: settingsRightDragChevTransX }] }]}>
-                  <View style={[styles.chevron, styles.chevronFlipped]}>
-                    <View style={[styles.chevronStroke, styles.chevronTop]} />
-                    <View style={[styles.chevronStroke, styles.chevronBottom]} />
-                  </View>
-                </Animated.View>
-                {/* Drag-down → top-centre "v" chevron */}
-                <Animated.View pointerEvents="none" style={[styles.exitIconTop, { opacity: settingsDownChevOpacity, transform: [{ translateY: settingsDownChevTransY }] }]}>
-                  <View style={[styles.chevron, styles.chevronDown]}>
-                    <View style={[styles.chevronStroke, styles.chevronTop]} />
-                    <View style={[styles.chevronStroke, styles.chevronBottom]} />
-                  </View>
-                </Animated.View>
-
-                <ScrollView
-                  ref={setupScrollRef}
-                  style={styles.settingsScroll}
-                  contentContainerStyle={[
-                    styles.settingsScrollContent,
-                    { paddingBottom: 32 + (sheet.visible ? sheet.panelHeight : 0) },
-                  ]}
-                  showsVerticalScrollIndicator={false}
-                  showsHorizontalScrollIndicator={false}
-                  scrollEnabled={settingsContentH > settingsScrollH && !gameIdGestureActive && !buzzerDelayGestureActive}
-                  scrollEventThrottle={16}
-                  bounces={false}
-                  onLayout={e => setSettingsScrollH(e.nativeEvent.layout.height)}
-                  onContentSizeChange={(_w, h) => setSettingsContentH(h)}
-                  onScroll={e => {
-                    settingsScrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-                  }}
-                >
-                  <View
-                    style={styles.advancedSection}
-                    onLayout={event => {
-                      advancedYRef.current = event.nativeEvent.layout.y;
-                    }}
-                  >
-                    <Text style={styles.gameSettingsTitle}>GAME SETTINGS</Text>
-
-                    <View style={styles.settingsTwoCol}>
-                      {/* ── Left column: quick toggles ── */}
-                      <View style={styles.settingsColLeft}>
-                        <View>
-                          <Text style={styles.label} numberOfLines={1}>ANIMATIONS</Text>
-                          <Pressable
-                            style={styles.toggleBox}
-                            onPress={() =>
-                              prefs.setAnimationsEnabled(!prefs.animationsEnabled)
-                            }
-                          >
-                            <Text
-                              style={[
-                                styles.toggleText,
-                                !prefs.animationsEnabled && styles.toggleTextOff,
-                              ]}
-                            >
-                              {prefs.animationsEnabled ? 'ON' : 'OFF'}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        <View>
-                          <Text style={styles.label} numberOfLines={1}>VIBRATION</Text>
-                          <Pressable
-                            accessibilityRole="switch"
-                            accessibilityState={{ checked: prefs.vibrationEnabled }}
-                            style={styles.toggleBox}
-                            onPress={() => prefs.setVibrationEnabled(!prefs.vibrationEnabled)}
-                          >
-                            <Text style={[styles.toggleText, !prefs.vibrationEnabled && styles.toggleTextOff]}>
-                              {prefs.vibrationEnabled ? 'ON' : 'OFF'}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        <View>
-                          <Text style={styles.label} numberOfLines={1}>BUZZ PENALTY</Text>
-                          <Pressable
-                            accessibilityRole="switch"
-                            accessibilityState={{ checked: !!props.buzzPenaltyEnabled }}
-                            style={styles.toggleBox}
-                            onPress={() => props.onBuzzPenaltyChange?.(!props.buzzPenaltyEnabled)}
-                          >
-                            <Text style={[styles.toggleText, !props.buzzPenaltyEnabled && styles.toggleTextOff]}>
-                              {props.buzzPenaltyEnabled ? 'ON' : 'OFF'}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        {props.isHost && (
-                          <View>
-                            <Text style={styles.label} numberOfLines={1}>TEXT TO SPEECH</Text>
-                            <Pressable
-                              accessibilityRole="switch"
-                              accessibilityState={{ checked: prefs.textToSpeechEnabled }}
-                              style={styles.toggleBox}
-                              onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
-                            >
-                              <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
-                                {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
-                              </Text>
-                            </Pressable>
-                          </View>
-                        )}
-
-                        <View>
-                          <Text style={styles.label} numberOfLines={1}>CATEGORIES</Text>
-                          <View style={styles.catCountRow}>
-                            {([1, 4, 5, 6] as const).map(n => {
-                              const active = prefs.visibleCategories === n;
-                              return (
-                                <Pressable
-                                  key={n}
-                                  style={styles.catCountBtn}
-                                  onPress={() => prefs.setVisibleCategories(n)}
-                                >
-                                  <Text style={[styles.catCountText, active && styles.catCountTextActive]}>
-                                    {n}
-                                  </Text>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        </View>
-                        <View>
-                          <Text style={styles.label} numberOfLines={1}>BUZZER DELAY</Text>
-                          <View
-                            style={styles.buzzerDelayTouchArea}
-                            {...buzzerDelayResponder.panHandlers}
-                            onTouchStart={() => setBuzzerDelayGestureActive(true)}
-                            onTouchEnd={() => setBuzzerDelayGestureActive(false)}
-                            onTouchCancel={() => setBuzzerDelayGestureActive(false)}
-                          >
-                            <Pressable
-                              style={styles.buzzerDelayInput}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Buzzer delay ${Number(props.buzzerDelay) < 0 || !props.buzzerDelay ? 'default' : props.buzzerDelay}`}
-                              onLayout={event => {
-                                buzzerDelayLayoutRef.current = {
-                                  y: advancedYRef.current + event.nativeEvent.layout.y,
-                                  height: event.nativeEvent.layout.height,
-                                };
-                              }}
-                              onPress={() => {
-                                if (buzzerDelaySwipeActiveRef.current) {
-                                  buzzerDelaySwipeActiveRef.current = false;
-                                  return;
-                                }
-                                keyboardFieldRef.current = 'buzzerDelay';
-                                setKeyboardField('buzzerDelay');
-                                sheet.open();
-                              }}
-                            >
-                              <Text style={styles.buzzerDelayText}>
-                                {!props.buzzerDelay || Number(props.buzzerDelay) < 0 ? 'DEFAULT' : props.buzzerDelay}
-                              </Text>
-                            </Pressable>
-                          </View>
-                        </View>
-                      </View>
-
-                      {/* ── Right column: game selection ── */}
-                      <View style={styles.settingsColRight}>
-                        <Text style={styles.label}>GAME #</Text>
-                        <View
-                          style={styles.gameIdPickerTouchArea}
-                          {...gameIdResponder.panHandlers}
-                          onTouchStart={beginGameIdTouch}
-                          onTouchEnd={endGameIdTouch}
-                          onTouchCancel={endGameIdTouch}
-                        >
-                          <Pressable
-                          style={styles.input}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Game number ${props.gameId || 'random'}`}
-                          onLayout={event => {
-                            gameIdLayoutRef.current = {
-                              y: advancedYRef.current + event.nativeEvent.layout.y,
-                              height: event.nativeEvent.layout.height,
-                            };
-                          }}
-                          onPressIn={beginGameIdTouch}
-                          onPressOut={endGameIdTouch}
-                          onPress={() => {
-                            if (gameIdSwipeActiveRef.current) {
-                              gameIdSwipeActiveRef.current = false;
-                              return;
-                            }
-                            keyboardFieldRef.current = 'gameId';
-                            setKeyboardField('gameId');
-                            sheet.open();
-                          }}
-                          >
-                            <Text style={[styles.inputText, !props.gameId && styles.inputPlaceholder]}>
-                              {props.gameId || 'Random'}
-                            </Text>
-                          </Pressable>
-                        </View>
-
-                        {gameInfoStatus === 'loading' && (
-                          <Text style={styles.gameInfoNote}>Loading…</Text>
-                        )}
-                        {gameInfoStatus === 'not-found' && (
-                          <Text style={styles.gameInfoNote}>Game not found</Text>
-                        )}
-
-                        {round1Categories && (
-                          <>
-                            {(seasonNumber != null || airDate) && (
-                              <Text style={styles.gameMetadata}>
-                                {[
-                                  seasonNumber != null ? `Season ${seasonNumber}` : null,
-                                  airDate
-                                    ? (() => {
-                                        const date = new Date(airDate + 'T12:00:00');
-                                        return Number.isNaN(date.getTime())
-                                          ? airDate
-                                          : date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-                                      })()
-                                    : null,
-                                ].filter(Boolean).join('  ·  ')}
-                              </Text>
-                            )}
-
-                            <View style={styles.categoryTwoCol}>
-                              <View style={styles.categorySubCol}>
-                                <Text style={styles.label}>
-                                  {'ROUND ONE' + (round1Categories.some(c => c.clueCount < 5) ? ' *' : '')}
-                                </Text>
-                                {round1Categories.map(({ name, clueCount }, i) => (
-                                  <View key={i} style={styles.categoryRow}>
-                                    <Text style={styles.categoryName}>{sanitizeText(name)}</Text>
-                                    {clueCount < 5 && <Text style={styles.clueCount}>{clueCount}/5</Text>}
-                                  </View>
-                                ))}
-                              </View>
-
-                              {round2Categories && (
-                                <View style={styles.categorySubCol}>
-                                  <Text style={styles.label}>
-                                    {'ROUND TWO' + (round2Categories.some(c => c.clueCount < 5) ? ' *' : '')}
-                                  </Text>
-                                  {round2Categories.map(({ name, clueCount }, i) => (
-                                    <View key={i} style={styles.categoryRow}>
-                                      <Text style={styles.categoryName}>{sanitizeText(name)}</Text>
-                                      {clueCount < 5 && <Text style={styles.clueCount}>{clueCount}/5</Text>}
-                                    </View>
-                                  ))}
-                                </View>
-                              )}
-                            </View>
-                          </>
-                        )}
-                      </View>
-                    </View>
-                  </View>
-                </ScrollView>
-                </Animated.View>
-              </View>
-            );
-          })()}
+          {props.isHost && showAdvanced && (
+            <LobbySettingsPanel
+              ref={settingsPanelRef}
+              isHost={props.isHost}
+              gameId={props.gameId}
+              onGameIdChange={props.onGameIdChange}
+              buzzerDelay={props.buzzerDelay}
+              onBuzzerDelayChange={props.onBuzzerDelayChange}
+              buzzPenaltyEnabled={props.buzzPenaltyEnabled}
+              onBuzzPenaltyChange={props.onBuzzPenaltyChange}
+              fallbackGameId={fallbackGameId}
+              getCachedGameInfo={getCachedGameInfo}
+              round1Categories={round1Categories}
+              round2Categories={round2Categories}
+              airDate={airDate}
+              seasonNumber={seasonNumber}
+              gameInfoStatus={gameInfoStatus}
+              onClose={() => setShowAdvanced(false)}
+            />
+          )}
 
         </Animated.View>
-
-        <KeyboardSheet controls={sheet}>
-          <NumberKeyboard
-            dark
-            decimal={keyboardField === 'buzzerDelay'}
-            onInsert={insertGameIdDigit}
-            onBackspace={backspaceGameId}
-          />
-        </KeyboardSheet>
 
         {/* Drag-left → right-side ">" chevron (matches JoinGameScreen) */}
         <Animated.View
@@ -1303,187 +707,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 10,
   },
-  // ── Settings panel ──────────────────────────────────────────────────────
-  // Phase 1: gradient grows from the bottom of the screen upward.
-  settingsGradientWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  // Soft fade at the top leading edge as the gradient sweeps upward.
-  settingsGradientEdge: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 72,
-  },
-  // Solid fill that sits below the fade, ensuring full coverage.
-  settingsGradientSolid: {
-    position: 'absolute',
-    top: 72,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: colors.background,
-  },
-  // Phase 2: content layer (opacity animated after gradient finishes).
-  settingsScroll: {
-    flex: 1,
-  },
-  settingsScrollContent: {
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-  },
-  // ── Settings content (two-column, on dark backdrop) ────────────────────
-  advancedSection: {
-    width: '100%',
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-  },
-  gameSettingsTitle: {
-    fontFamily: typeTokens.board,
-    fontSize: 28,
-    color: colors.categoryText,
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  settingsTwoCol: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 0,
-  },
-  settingsColLeft: {
-    width: 148,
-    gap: 20,
-  },
-  settingsColRight: {
-    flex: 1,
-  },
-  stackedLabel: {
-    marginTop: 0,
-  },
-  toggleBox: {
-    paddingVertical: 2,
-  },
-  toggleText: {
-    fontFamily: typeTokens.board,
-    fontSize: 26,
-    color: colors.gold,
-  },
-  toggleTextOff: {
-    color: '#444',
-  },
-  catCountRow: {
-    flexDirection: 'row',
-    gap: 14,
-    alignSelf: 'flex-start',
-  },
-  catCountBtn: {
-    paddingVertical: 2,
-  },
-  catCountBtnActive: {},
-  catCountText: {
-    fontFamily: typeTokens.board,
-    fontSize: 26,
-    color: '#444',
-  },
-  catCountTextActive: {
-    color: colors.gold,
-  },
-  label: {
-    fontFamily: typeTokens.ui700,
-    fontSize: 11,
-    letterSpacing: 1.6,
-    color: '#555',
-    marginBottom: 2,
-  },
-  input: {
-    justifyContent: 'center',
-    marginBottom: 2,
-  },
-  // Keep the picker easy to grab without changing the visible input or
-  // taking additional space away from the category list.
-  gameIdPickerTouchArea: {
-    marginTop: -8,
-    marginHorizontal: -10,
-    marginBottom: -56,
-    paddingTop: 8,
-    paddingHorizontal: 10,
-    paddingBottom: 56,
-  },
-  buzzerDelayTouchArea: {
-    minHeight: 34,
-    justifyContent: 'center',
-  },
-  buzzerDelayInput: {
-    minHeight: 30,
-    justifyContent: 'center',
-  },
-  buzzerDelayText: {
-    fontFamily: typeTokens.board,
-    fontSize: 22,
-    color: '#fff',
-  },
-  categoryTwoCol: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 8,
-  },
-  categorySubCol: {
-    flex: 1,
-  },
-  inputText: {
-    fontFamily: typeTokens.board,
-    fontSize: 30,
-    color: '#fff',
-  },
-  inputPlaceholder: {
-    color: '#333',
-  },
-  gameMetadata: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 12,
-    color: '#666',
-    marginTop: 2,
-  },
-  roundToggle: {
-    marginTop: 14,
-  },
-  roundToggleText: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 13,
-    color: '#888',
-  },
-  categoryList: {
-    maxHeight: 160,
-    marginTop: 4,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 1,
-  },
-  categoryName: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 13,
-    color: '#bbb',
-  },
-  clueCount: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 12,
-    color: '#e87c1e',
-  },
-  gameInfoNote: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 12,
-    color: '#666',
-    marginTop: 6,
-    fontStyle: 'italic',
-  },
   // ── Category R1/R2 toggle overlay ───────────────────────────────────────
   catOverlayRow: {
     position: 'absolute',
@@ -1525,26 +748,12 @@ const styles = StyleSheet.create({
   },
   exitIconLeft: { left: 8 },
   exitIconRight: { right: 8 },
-  exitIconTop: {
-    position: 'absolute',
-    top: 24,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.cellRecessed,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
   chevron: {
     width: 24,
     height: 24,
   },
   chevronFlipped: {
     transform: [{ scaleX: -1 }],
-  },
-  chevronDown: {
-    transform: [{ rotate: '90deg' }],
   },
   chevronUp: {
     transform: [{ rotate: '-90deg' }],
