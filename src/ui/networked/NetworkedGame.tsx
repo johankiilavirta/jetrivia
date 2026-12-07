@@ -24,7 +24,7 @@ import { ClueScreen } from '../screens/ClueScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { colors, type as typeTokens } from '../theme/tokens';
 import { useBuzzAndAnswer } from './useBuzzAndAnswer';
-import { useFinalWagerFade } from './useFinalWagerFade';
+import { useVisibleGameState } from './useVisibleGameState';
 
 interface NetworkedGameProps {
   transport: Transport;
@@ -87,7 +87,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   const [boardCellRects, setBoardCellRects] = useState<Record<number, CellRect>>({});
   const lastFeedbackStatusRef = useRef<GameStatus | null>(null);
 
-  const { gameState, fadeToBlackAnim, remoteAnimationClueId } = useFinalWagerFade({
+  const { gameState, fadeToBlackAnim, remoteAnimationClueId } = useVisibleGameState({
     incomingState: initialState?.state,
     selectedCellRef,
   });

@@ -2,27 +2,29 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { Animated } from 'react-native';
 import type { GameState } from '../../engine/types';
 import type { CellRect } from '../components/BoardCell';
+import { classifyFinalTransition } from './finalTransition';
 
-export interface UseFinalWagerFadeOptions {
+export interface UseVisibleGameStateOptions {
   incomingState: GameState | undefined;
   selectedCellRef: MutableRefObject<{ clueId: number; rect: CellRect } | null>;
 }
 
-export interface FinalWagerFadeState {
+export interface VisibleGameState {
   gameState: GameState | null;
   fadeToBlackAnim: Animated.Value;
   remoteAnimationClueId: number | null;
 }
 
 /**
- * Reconciles incoming authoritative `GameState` snapshots with the cinematic
- * fade-to-black transitions into Final Wager and Final Answer, plus the brief
- * grace window for measuring a remote player's selected cell rect.
+ * Reconciles incoming authoritative `GameState` snapshots into the visible
+ * game state, driving cinematic fade-to-black transitions into Final Wager
+ * and Final Answer plus the brief grace window for measuring a remote
+ * player's selected cell rect.
  */
-export function useFinalWagerFade({
+export function useVisibleGameState({
   incomingState,
   selectedCellRef,
-}: UseFinalWagerFadeOptions): FinalWagerFadeState {
+}: UseVisibleGameStateOptions): VisibleGameState {
   const [gameState, setGameState] = useState<GameState | null>(incomingState ?? null);
   const [remoteAnimationClueId, setRemoteAnimationClueId] = useState<number | null>(null);
   const fadeToBlackAnim = useRef(new Animated.Value(0)).current;
@@ -51,66 +53,45 @@ export function useFinalWagerFade({
       setRemoteAnimationClueId(null);
     }
 
-    const inFinal = (s: GameState) =>
-      s.status === 'FINAL_WAGER' || s.status === 'FINAL_ANSWER';
+    const transition = classifyFinalTransition(current, incoming, fjFadeActiveRef.current);
 
-    if (inFinal(incoming)) {
+    if (transition === 'hold' && current) {
       // While a fade is already running, don't restart it — just keep the
       // frozen screen's scores current; the running fade swaps to
-      // latestStateRef when it lands (which may already be the answer
-      // phase, if states advanced past the wager mid-fade).
-      if (fjFadeActiveRef.current && current) {
-        const tempState = { ...current, players: incoming.players };
-        currentVisibleStateRef.current = tempState;
-        setGameState(tempState);
-        return;
-      }
+      // latestStateRef when it lands.
+      const tempState = { ...current, players: incoming.players };
+      currentVisibleStateRef.current = tempState;
+      setGameState(tempState);
+      return;
+    }
 
-      // Cinematic fade only on the genuine forward entry into Final
-      // JE Trivia. Undo/redo landing on a wager state from inside the final
-      // round (current clue is already the sentinel) swaps directly below.
-      const enteringFinal =
-        incoming.status === 'FINAL_WAGER' &&
-        current != null &&
-        !inFinal(current) &&
-        current.activeClue?.id !== -1;
+    if (transition === 'enter' || transition === 'wagerToAnswer') {
+      const [toBlackMs, fromBlackMs] = transition === 'enter' ? [1000, 1500] : [450, 900];
+      fjFadeActiveRef.current = true;
+      Animated.timing(fadeToBlackAnim, {
+        toValue: 1,
+        duration: toBlackMs,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        fjFadeActiveRef.current = false;
+        if (!finished) return;
+        const latest = latestStateRef.current ?? incoming;
+        currentVisibleStateRef.current = latest;
+        setGameState(latest);
 
-      // The forward wager -> answer hand-off otherwise snaps the category
-      // screen straight into the clue: same fade, on a quicker beat.
-      // Undo back onto an answer state (current is REVEAL) swaps directly,
-      // and a reconnect landing mid-answer (current == null) does too.
-      const wagerToAnswer =
-        incoming.status === 'FINAL_ANSWER' &&
-        current?.status === 'FINAL_WAGER';
-
-      if (enteringFinal || wagerToAnswer) {
-        const [toBlackMs, fromBlackMs] = enteringFinal ? [1000, 1500] : [450, 900];
-        fjFadeActiveRef.current = true;
         Animated.timing(fadeToBlackAnim, {
-          toValue: 1,
-          duration: toBlackMs,
+          toValue: 0,
+          duration: fromBlackMs,
           useNativeDriver: true,
-        }).start(({ finished }) => {
-          fjFadeActiveRef.current = false;
-          if (!finished) return;
-          const latest = latestStateRef.current ?? incoming;
-          currentVisibleStateRef.current = latest;
-          setGameState(latest);
+        }).start();
+      });
 
-          Animated.timing(fadeToBlackAnim, {
-            toValue: 0,
-            duration: fromBlackMs,
-            useNativeDriver: true,
-          }).start();
-        });
-
-        // Keep the old screen visible during the fade, but with the new
-        // scores so the +/- animation plays over it.
-        const tempState = { ...current!, players: incoming.players };
-        currentVisibleStateRef.current = tempState;
-        setGameState(tempState);
-        return;
-      }
+      // Keep the old screen visible during the fade, but with the new
+      // scores so the +/- animation plays over it.
+      const tempState = { ...current!, players: incoming.players };
+      currentVisibleStateRef.current = tempState;
+      setGameState(tempState);
+      return;
     }
 
     // Direct swap. A mid-flight fade toward Final Wager is superseded by
