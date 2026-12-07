@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { monotonicNowMs, sendAction } from '../../engine/client';
-import { createKeystrokeThrottle, type KeystrokeThrottle } from '../../engine/answerThrottle';
+import { sendAction } from '../../engine/client';
 import { getBuzz, judgedPlayerId } from '../../engine/reducer';
 import type { Transport } from '../../engine/transport';
 import type { Action, ActiveClue, GameState, GameStatus } from '../../engine/types';
@@ -24,6 +23,8 @@ import { ChooseClueScreen } from '../screens/ChooseClueScreen';
 import { ClueScreen } from '../screens/ClueScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { colors, type as typeTokens } from '../theme/tokens';
+import { useBuzzAndAnswer } from './useBuzzAndAnswer';
+import { useFinalWagerFade } from './useFinalWagerFade';
 
 interface NetworkedGameProps {
   transport: Transport;
@@ -71,20 +72,10 @@ interface NetworkedGameProps {
   sessionMode?: SessionMode | undefined;
 }
 
-const PHASE_TIMERS: Partial<Record<GameStatus, { ms: number }>> = {
-  CLUE_READING: { ms: 5000 },
-  BUZZ_OPEN: { ms: 20000 },
-  CLUE_EXPIRED: { ms: 5000 },
-};
-const EARLY_BUZZ_PENALTY_MS = 250;
-
-
-
 export function NetworkedGame({ transport, serverPeerId, initialState, boardData, peerConnectionStatus = 'connected', localIsHost = false, localRecovery = 'none', roomCode, relayHost, relayPort, onLeave, onKickPlayer, onNewGame, onBoardVisible, playerName, onNameChange, relayHostSetting, onRelayHostChange, relayPortSetting, onRelayPortChange, animationsEnabled = true, vibrationEnabled = false, onVibrationChange, textToSpeechEnabled = false, onTextToSpeechChange, onAnimationsChange, visibleCategories = 6, onVisibleCategoriesChange, isResume, recentMatches, sessionMode }: NetworkedGameProps) {
   // createClient is called in App.tsx before this component mounts, so
   // STATE_UPDATE messages are never lost. App.tsx passes the latest state
   // down as initialState (updated on every STATE_UPDATE from the server).
-  const [gameState, setGameState] = useState<GameState | null>(initialState?.state ?? null);
   const [showLastClueButton, setShowLastClueButton] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedClueId, setExpandedClueId] = useState<number | null>(null);
@@ -94,117 +85,12 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   } | null>(null);
   const selectedCellRef = useRef<{ clueId: number; rect: CellRect } | null>(null);
   const [boardCellRects, setBoardCellRects] = useState<Record<number, CellRect>>({});
-  const [remoteAnimationClueId, setRemoteAnimationClueId] = useState<number | null>(null);
-  const fadeToBlackAnim = useRef(new Animated.Value(0)).current;
-  const currentVisibleStateRef = useRef<GameState | null>(initialState?.state ?? null);
-  // The newest server state, always — the fade below holds the *visible*
-  // state back for a second, and its completion must swap to whatever is
-  // latest by then (an undo may have superseded the faded-to state).
-  const latestStateRef = useRef<GameState | null>(initialState?.state ?? null);
-  const fjFadeActiveRef = useRef(false);
   const lastFeedbackStatusRef = useRef<GameStatus | null>(null);
 
-  useEffect(() => {
-    if (!initialState?.state) return;
-    const incoming = initialState.state;
-    latestStateRef.current = incoming;
-    const current = currentVisibleStateRef.current;
-    const incomingClueId = incoming.activeClue?.id ?? null;
-    const currentClueId = current?.activeClue?.id ?? null;
-    if (
-      incomingClueId != null &&
-      incomingClueId !== -1 &&
-      currentClueId == null &&
-      selectedCellRef.current?.clueId !== incomingClueId
-    ) {
-      setRemoteAnimationClueId(incomingClueId);
-    } else if (incomingClueId == null) {
-      setRemoteAnimationClueId(null);
-    }
-
-    const inFinal = (s: GameState) =>
-      s.status === 'FINAL_WAGER' || s.status === 'FINAL_ANSWER';
-
-    if (inFinal(incoming)) {
-      // While a fade is already running, don't restart it — just keep the
-      // frozen screen's scores current; the running fade swaps to
-      // latestStateRef when it lands (which may already be the answer
-      // phase, if states advanced past the wager mid-fade).
-      if (fjFadeActiveRef.current && current) {
-        const tempState = { ...current, players: incoming.players };
-        currentVisibleStateRef.current = tempState;
-        setGameState(tempState);
-        return;
-      }
-
-      // Cinematic fade only on the genuine forward entry into Final
-      // JE Trivia. Undo/redo landing on a wager state from inside the final
-      // round (current clue is already the sentinel) swaps directly below.
-      const enteringFinal =
-        incoming.status === 'FINAL_WAGER' &&
-        current != null &&
-        !inFinal(current) &&
-        current.activeClue?.id !== -1;
-
-      // The forward wager -> answer hand-off otherwise snaps the category
-      // screen straight into the clue: same fade, on a quicker beat.
-      // Undo back onto an answer state (current is REVEAL) swaps directly,
-      // and a reconnect landing mid-answer (current == null) does too.
-      const wagerToAnswer =
-        incoming.status === 'FINAL_ANSWER' &&
-        current?.status === 'FINAL_WAGER';
-
-      if (enteringFinal || wagerToAnswer) {
-        const [toBlackMs, fromBlackMs] = enteringFinal ? [1000, 1500] : [450, 900];
-        fjFadeActiveRef.current = true;
-        Animated.timing(fadeToBlackAnim, {
-          toValue: 1,
-          duration: toBlackMs,
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          fjFadeActiveRef.current = false;
-          if (!finished) return;
-          const latest = latestStateRef.current ?? incoming;
-          currentVisibleStateRef.current = latest;
-          setGameState(latest);
-
-          Animated.timing(fadeToBlackAnim, {
-            toValue: 0,
-            duration: fromBlackMs,
-            useNativeDriver: true,
-          }).start();
-        });
-
-        // Keep the old screen visible during the fade, but with the new
-        // scores so the +/- animation plays over it.
-        const tempState = { ...current!, players: incoming.players };
-        currentVisibleStateRef.current = tempState;
-        setGameState(tempState);
-        return;
-      }
-    }
-
-    // Direct swap. A mid-flight fade toward Final Wager is superseded by
-    // this newer state (e.g. the user undid the verdict that started it) —
-    // kill it so its completion can't overwrite the screen with stale state.
-    if (fjFadeActiveRef.current) {
-      fjFadeActiveRef.current = false;
-      fadeToBlackAnim.stopAnimation();
-    }
-    fadeToBlackAnim.setValue(0);
-    currentVisibleStateRef.current = incoming;
-    setGameState(incoming);
-  }, [initialState?.state, fadeToBlackAnim]);
-
-  // A normally mounted board has already measured every cell before anyone
-  // can pick. If a very fast remote selection wins that race, briefly keep
-  // showing the board so its local cell can report a source rect. Never let
-  // a failed measurement hide the clue indefinitely.
-  useEffect(() => {
-    if (remoteAnimationClueId == null) return;
-    const timeout = setTimeout(() => setRemoteAnimationClueId(null), 250);
-    return () => clearTimeout(timeout);
-  }, [remoteAnimationClueId]);
+  const { gameState, fadeToBlackAnim, remoteAnimationClueId } = useFinalWagerFade({
+    incomingState: initialState?.state,
+    selectedCellRef,
+  });
 
   // Fire after BUZZ_OPEN has committed but before that frame is displayed,
   // keeping the physical cue aligned with the lights' instant-on frame.
@@ -234,10 +120,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   });
 
   const playerId = initialState?.playerId ?? null;
-  // Deadlines (epoch ms) for the current phase and shared answer window —
-  // they drive the activation lights' drain.
-  const previousStatusRef = useRef<GameStatus | null>(null);
-  const buzzWindowDeadlineRef = useRef<number | null>(null);
   // Cache this phone's window-space board geometry so both local and remote
   // selections can grow out of the correct cell on this particular screen.
   const handleBoardCellRect = useCallback((clueId: number, rect: CellRect) => {
@@ -315,127 +197,25 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Update deadlines synchronously when the phase changes so we never render with a stale clock
-  if (gameState && gameState.status !== previousStatusRef.current) {
-    if (gameState.status === 'BUZZ_OPEN') {
-      buzzWindowDeadlineRef.current = Date.now() + PHASE_TIMERS.BUZZ_OPEN!.ms;
-    } else if (gameState.status === 'FINAL_WAGER' || gameState.status === 'FINAL_ANSWER') {
-      buzzWindowDeadlineRef.current = Date.now() + 30000;
-    }
-    previousStatusRef.current = gameState.status;
-  }
-
-  const localBuzz = gameState && playerId ? getBuzz(gameState, playerId) : undefined;
-  const activeClueId = gameState?.activeClue?.id ?? null;
-  const [localEarlyBuzz, setLocalEarlyBuzz] = useState<{
-    clueId: number;
-    lockedUntil: number;
-  } | null>(null);
-  const earlyBuzzUnlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [optimisticBuzzClueId, setOptimisticBuzzClueId] = useState<number | null>(null);
-  const optimisticBuzzing =
-    gameState?.status === 'BUZZ_OPEN' &&
-    activeClueId != null &&
-    optimisticBuzzClueId === activeClueId &&
-    !localBuzz;
-
-  useEffect(() => {
-    if (localEarlyBuzz?.clueId === activeClueId) return;
-    if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
-    earlyBuzzUnlockTimerRef.current = null;
-    setLocalEarlyBuzz(null);
-  }, [activeClueId, localEarlyBuzz?.clueId]);
-
-  useEffect(() => () => {
-    if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
-  }, []);
-
-  const earlyBuzzLockActive =
-    localEarlyBuzz?.clueId === activeClueId &&
-    localEarlyBuzz.lockedUntil > monotonicNowMs();
-
-  // A local tap raises the keyboard immediately instead of waiting for a
-  // host round trip. The next authoritative state either confirms the buzz
-  // (localBuzz appears) or leaves BUZZ_OPEN/the clue, which rolls it back.
-  useEffect(() => {
-    if (optimisticBuzzClueId == null) return;
-    if (
-      localBuzz ||
-      gameState?.status !== 'BUZZ_OPEN' ||
-      activeClueId !== optimisticBuzzClueId
-    ) {
-      setOptimisticBuzzClueId(null);
-    }
-  }, [activeClueId, gameState?.status, localBuzz, optimisticBuzzClueId]);
-
-  const handleBuzz = useCallback(() => {
-    if (
-      playerId == null ||
-      activeClueId == null ||
-      localBuzz ||
-      optimisticBuzzing ||
-      recoveringLocally
-    ) return;
-    if (earlyBuzzLockActive) return;
-
-    const clueReceivedAt = initialState?.clueReceivedAt;
-    const buzzElapsedMs = clueReceivedAt != null
-      ? Math.max(0, monotonicNowMs() - clueReceivedAt)
-      : undefined;
-
-    if (gameState?.status === 'CLUE_READING' && gameState.buzzPenaltyEnabled) {
-      const lockedUntil = monotonicNowMs() + EARLY_BUZZ_PENALTY_MS;
-      setLocalEarlyBuzz({ clueId: activeClueId, lockedUntil });
-      if (earlyBuzzUnlockTimerRef.current) clearTimeout(earlyBuzzUnlockTimerRef.current);
-      earlyBuzzUnlockTimerRef.current = setTimeout(() => {
-        earlyBuzzUnlockTimerRef.current = null;
-        setLocalEarlyBuzz(current =>
-          current?.clueId === activeClueId && current.lockedUntil === lockedUntil
-            ? { ...current, lockedUntil: 0 }
-            : current,
-        );
-      }, EARLY_BUZZ_PENALTY_MS);
-      dispatch({
-        type: 'BUZZ',
-        playerId,
-        earlyAttempt: true,
-        ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
-      });
-      return;
-    }
-
-    if (gameState?.status !== 'BUZZ_OPEN') return;
-    // A penalized player waits for server confirmation instead of raising
-    // an optimistic keyboard that the authoritative lock might reject.
-    if (localEarlyBuzz?.clueId !== activeClueId) {
-      setOptimisticBuzzClueId(activeClueId);
-    }
-    dispatch({
-      type: 'BUZZ',
-      playerId,
-      ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
-    });
-  }, [
-    activeClueId,
-    dispatch,
-    earlyBuzzLockActive,
-    gameState?.buzzPenaltyEnabled,
-    gameState?.status,
-    initialState?.clueReceivedAt,
-    localEarlyBuzz?.clueId,
+  const {
     localBuzz,
+    typing,
     optimisticBuzzing,
+    earlyBuzzLockActive,
+    lights,
+    shownAnswer,
+    handleBuzz,
+    handleAnswerChange,
+    cancelAnswerThrottle,
+  } = useBuzzAndAnswer({
+    gameState,
     playerId,
+    clueReceivedAt: initialState?.clueReceivedAt,
     recoveringLocally,
-  ]);
+    dispatch,
+  });
 
   const localPassed = (gameState?.passedPlayerIds ?? []).includes(playerId ?? '');
-  const typing =
-    optimisticBuzzing ||
-    (gameState?.status === 'BUZZ_OPEN' && localBuzz && !localBuzz.locked) ||
-    (gameState?.status === 'ANSWERING' && localBuzz && !localBuzz.locked) ||
-    (gameState?.status === 'FINAL_WAGER' && localBuzz && !localBuzz.locked) ||
-    (gameState?.status === 'FINAL_ANSWER' && localBuzz && !localBuzz.locked);
 
   // Every STATE_UPDATE deserializes a fresh object tree, so identity can't
   // signal change here. Key the board pipeline on the burned list's content
@@ -515,64 +295,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   const handleSkipClue = useCallback((clueId: number) => {
     if (playerId) dispatch({ type: 'SKIP_CLUE', playerId, clueId });
   }, [dispatch, playerId]);
-
-  // Stable identity so the memoized ActivationLights can skip re-rendering
-  // its 171 lamps on renders that don't change the timer window.
-  const lights = useMemo(() => {
-    const show = gameState?.status === 'BUZZ_OPEN' || gameState?.status === 'ANSWERING' || gameState?.status === 'FINAL_WAGER' || gameState?.status === 'FINAL_ANSWER';
-    if (!show || buzzWindowDeadlineRef.current == null) return null;
-    const isFinal = gameState?.status === 'FINAL_WAGER' || gameState?.status === 'FINAL_ANSWER';
-    return {
-      deadline: buzzWindowDeadlineRef.current,
-      durationMs: isFinal ? 30000 : PHASE_TIMERS.BUZZ_OPEN!.ms,
-      flash: true,
-    };
-  }, [gameState?.status]);
-
-  // Answers echo locally the instant a key lands; SET_ANSWER still syncs
-  // through the relay, but the round-trip no longer gates what the typer
-  // sees. Server state stays authoritative: once the buzz locks (or the
-  // clue changes) the echo is ignored and the synced answer shows.
-  const [localEcho, setLocalEcho] = useState<{ clueId: number; text: string } | null>(null);
-  // Keystrokes go out through a throttle (leading + trailing, full text
-  // each time) so slow transports aren't flooded with per-key SET_ANSWERs.
-  // The refs keep the throttle's send closure current without recreating
-  // it (which would drop pending trailing text).
-  const dispatchRef = useRef(dispatch);
-  dispatchRef.current = dispatch;
-  const playerIdRef = useRef(playerId);
-  playerIdRef.current = playerId;
-  const answerThrottleRef = useRef<KeystrokeThrottle | null>(null);
-  if (answerThrottleRef.current == null) {
-    answerThrottleRef.current = createKeystrokeThrottle(text => {
-      const pid = playerIdRef.current;
-      if (pid != null) dispatchRef.current({ type: 'SET_ANSWER', playerId: pid, text });
-    });
-  }
-  // A pending trailing send must not leak across a clue or phase boundary
-  // (e.g. Final Wager wager digits landing in the answer phase, which
-  // shares the sentinel clue id). Locks are safe without a flush: a
-  // user-initiated LOCK_ANSWER carries the full text; only the server-side
-  // typing timer can drop the final <250ms of typing (see answerThrottle).
-  useEffect(() => {
-    answerThrottleRef.current?.cancel();
-  }, [activeClueId, gameState?.status]);
-  useEffect(() => () => answerThrottleRef.current?.cancel(), []);
-  const handleAnswerChange = useCallback((text: string) => {
-    if (playerId == null) return;
-    if (activeClueId != null) setLocalEcho({ clueId: activeClueId, text });
-    answerThrottleRef.current?.update(text);
-  }, [playerId, activeClueId]);
-  const shownAnswer =
-    typing && localEcho?.clueId === activeClueId ? localEcho.text : localBuzz?.answer ?? '';
-
-  // The wager and answer phases share the final clue's sentinel id (-1), so
-  // a clue-id-keyed echo would carry the typed wager digits straight into
-  // the answer keyboard. Drop the echo at the phase boundary — the server's
-  // fresh (empty) answer takes over.
-  useEffect(() => {
-    if (gameState?.status === 'FINAL_ANSWER') setLocalEcho(null);
-  }, [gameState?.status]);
 
   // ── Swipe-up to open settings ─────────────────────────────────────────────
   // Declared before the connecting early return so hook order stays stable.
@@ -783,7 +505,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
                 )
               }
               onPass={() => {
-                answerThrottleRef.current?.cancel();
+                cancelAnswerThrottle();
                 dispatch({ type: 'PASS_CLUE', playerId });
               }}
               lights={lights}
@@ -810,13 +532,13 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
               onLockAnswer={text => {
                 // Lock carries the full text; a pending trailing keystroke
                 // would arrive post-lock and be ignored anyway. Drop it.
-                answerThrottleRef.current?.cancel();
+                cancelAnswerThrottle();
                 dispatch({ type: 'LOCK_ANSWER', playerId, answer: text });
               }}
               onUnlockAnswer={
                 localBuzz?.locked
                   ? () => {
-                      answerThrottleRef.current?.cancel();
+                      cancelAnswerThrottle();
                       dispatch({ type: 'UNLOCK_ANSWER', playerId });
                     }
                   : undefined
