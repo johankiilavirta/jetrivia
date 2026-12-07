@@ -1,27 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { AnswerKeyboard } from '../AnswerKeyboard';
 import { NumberKeyboard } from '../NumberKeyboard';
 import { colors, type as typeTokens } from '../../theme/tokens';
-
-/** Distance from the answer sheet's top lip down to the activation-lights
- *  strip while the sheet is up — the strip lands right under the typed
- *  answer, underlining it as the time drains. */
-export const LIGHTS_SHEET_OFFSET = 50;
+import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from './layout';
 
 /** Rounded top corners on the answer sheet — the same slid-up-from-below
  *  treatment as the judgement tray's tab. */
 const SHEET_RADIUS = 18;
 
-/** The sheet shares the clue card's and score bugs' 2% side insets, so
- *  every broad surface in the game sits on the same horizontal rails. */
-export const SHEET_WIDTH_PCT = 0.96;
-
 export interface ClueAnswerSheetProps {
-  clueId: number;
   answer: string;
   onAnswerChange: (text: string) => void;
   keyboardType: 'text' | 'number';
+  activeKeyboardType: 'text' | 'number';
+  onKeyboardTypeChange: (type: 'text' | 'number') => void;
   inputPrefix: string;
   placeholder: string;
   caretColor?: string | undefined;
@@ -48,10 +41,11 @@ export interface ClueAnswerSheetProps {
  * so gestures never fight and the clue rise stays locked to the sheet slide.
  */
 export function ClueAnswerSheet({
-  clueId,
   answer,
   onAnswerChange,
   keyboardType,
+  activeKeyboardType,
+  onKeyboardTypeChange,
   inputPrefix,
   placeholder,
   caretColor,
@@ -69,15 +63,6 @@ export function ClueAnswerSheet({
   dragFade,
   onSheetLayout,
 }: ClueAnswerSheetProps) {
-  // Players typing a regular clue can flip between letters and the number
-  // pad via the 123 / ABC key; keep that choice local so toggling swaps
-  // decks without closing the sheet or disturbing the typed answer.
-  const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
-
-  useEffect(() => {
-    setActiveKeyboardType(keyboardType);
-  }, [clueId, keyboardType]);
-
   // Hard on/off caret blink next to the typed answer, broadcast style.
   const caretBlink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -179,14 +164,14 @@ export function ClueAnswerSheet({
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
                   final={isFinalRound}
-                  {...(keyboardType === 'text' ? { onLetters: () => setActiveKeyboardType('text') } : {})}
+                  {...(keyboardType === 'text' ? { onLetters: () => onKeyboardTypeChange('text') } : {})}
                   {...(onMaxWager ? { onMaxWager } : {})}
                 />
               ) : (
                 <AnswerKeyboard
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
-                  onNumbers={() => setActiveKeyboardType('number')}
+                  onNumbers={() => onKeyboardTypeChange('number')}
                   final={isFinalRound}
                 />
               )}

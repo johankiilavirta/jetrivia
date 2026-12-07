@@ -22,7 +22,8 @@ import type { ActiveClue } from '../../engine/types';
 import type { CellRect } from '../components/BoardCell';
 import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
-import { ClueAnswerSheet, LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/ClueAnswerSheet';
+import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
+import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 import {
@@ -173,6 +174,9 @@ export function ClueScreen({
   caretColor,
 }: ClueScreenProps) {
   const isFinalRound = clue.id === -1;
+  // Wagers stay numeric. Regular answer entry can switch between the two
+  // decks without closing the sheet or losing the chosen deck across lock/unlock.
+  const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
   const { width, height } = useWindowDimensions();
   const pan = useRef(new Animated.Value(0)).current;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
@@ -180,6 +184,10 @@ export function ClueScreen({
   const skipDrag = useRef(new Animated.Value(0)).current;
   const skipDistanceRef = useRef(0);
   const verticalGestureRef = useRef<VerticalClueGesture>(null);
+
+  useEffect(() => {
+    setActiveKeyboardType(keyboardType);
+  }, [clue.id, keyboardType]);
 
   const presentedClue = useMemo(
     () => splitPresenterClueText(sanitizeText(clue.text)),
@@ -925,10 +933,11 @@ export function ClueScreen({
           through. Swiping the whole sheet down locks the answer in. */}
       {onAnswerChange && kbMounted && (
         <ClueAnswerSheet
-          clueId={clue.id}
           answer={answer ?? ''}
           onAnswerChange={onAnswerChange}
           keyboardType={keyboardType}
+          activeKeyboardType={activeKeyboardType}
+          onKeyboardTypeChange={setActiveKeyboardType}
           inputPrefix={inputPrefix}
           placeholder={placeholder}
           caretColor={caretColor}
