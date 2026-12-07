@@ -849,7 +849,69 @@ describe('GameServer buzz reaction time', () => {
     expect(server.history.current.buzzes[0]?.earlyBuzz).toBeUndefined();
   });
 
-  it('orders buzzes by client clue-receipt delta instead of server arrival', () => {
+  it('uses latency-neutral buzzReactionMs for both buzz ordering and reactionMs stats', () => {
+    let now = 100_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], { timer });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    now = 105_000;
+    fire();
+
+    // Alice (host) taps 108ms after BUZZ_OPEN. Bob (remote) taps 74ms after
+    // his device received BUZZ_OPEN, but network RTT makes his packet land at +194ms.
+    now = 105_108;
+    p1.send('host', JSON.stringify({ type: 'BUZZ', buzzReactionMs: 108 }));
+    now = 105_194;
+    p2.send('host', JSON.stringify({ type: 'BUZZ', buzzReactionMs: 74.4 }));
+
+    expect(server.history.current.buzzes).toEqual([
+      { playerId: 'bob', answer: '', locked: false, reactionMs: 74 },
+      { playerId: 'alice', answer: '', locked: false, reactionMs: 108 },
+    ]);
+    expect(server.history.current.players['bob']).toMatchObject({
+      firstBuzzCount: 1,
+      reactionMsTotal: 74,
+    });
+    expect(server.history.current.players['alice']).toMatchObject({
+      firstBuzzCount: 0,
+      reactionMsTotal: 108,
+    });
+  });
+
+  it('caps buzzReactionMs at the server-measured reaction time', () => {
+    let now = 100_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const { timer, fire } = createMockTimer();
+    const host = new MockTransport('host');
+    const server = createServer(host, ['Alice', 'Bob'], { timer });
+    const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
+    MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
+
+    p1.send('host', selectClueMsg);
+    now = 105_000;
+    fire();
+
+    now = 105_120;
+    p2.send('host', JSON.stringify({ type: 'BUZZ', buzzReactionMs: 500 }));
+
+    expect(server.history.current.buzzes[0]).toMatchObject({
+      playerId: 'bob',
+      reactionMs: 120,
+    });
+  });
+
+  it('orders buzzes by legacy client clue-receipt delta and aligns reactionMs', () => {
     let now = 100_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
 
@@ -873,8 +935,9 @@ describe('GameServer buzz reaction time', () => {
     p2.send('host', JSON.stringify({ type: 'BUZZ', buzzElapsedMs: 5075 }));
 
     expect(server.history.current.buzzes.map(buzz => buzz.playerId)).toEqual(['bob', 'alice']);
-    expect(server.history.current.players['bob']).toMatchObject({ firstBuzzCount: 1 });
-    expect(server.history.current.players['alice']).toMatchObject({ firstBuzzCount: 0 });
+    expect(server.history.current.buzzes.map(buzz => buzz.reactionMs)).toEqual([75, 100]);
+    expect(server.history.current.players['bob']).toMatchObject({ firstBuzzCount: 1, reactionMsTotal: 75 });
+    expect(server.history.current.players['alice']).toMatchObject({ firstBuzzCount: 0, reactionMsTotal: 100 });
   });
 
   it('overwrites a client-forged server insertion position', () => {

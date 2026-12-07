@@ -51,8 +51,9 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
       reactionOpacity.setValue(0);
       const frame = requestAnimationFrame(() => {
         Animated.timing(reactionOpacity, {
-          // Match the subdued opacity of the host marker this replaces.
-          toValue: 0.28,
+          // Soft tonal highlight inside the navy block so timing reads cleanly
+          // without competing with the player name or score.
+          toValue: 0.42,
           duration: 180,
           easing: Easing.out(Easing.ease),
           useNativeDriver: true,
@@ -190,7 +191,7 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
         <Text style={styles.roleMarker} allowFontScaling={false}>P</Text>
       )}
       <Animated.Text
-        style={[styles.roleMarker, { opacity: reactionOpacity }]}
+        style={[styles.reactionMarker, { opacity: reactionOpacity }]}
         allowFontScaling={false}
       >
         {displayedReactionTime}
@@ -278,6 +279,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.goldBright,
     opacity: 0.28,
+  },
+  reactionMarker: {
+    position: 'absolute',
+    left: 5,
+    bottom: 2,
+    fontFamily: typeTokens.ui500,
+    fontSize: 10,
+    color: '#9EB2FF',
   },
   scoreContainer: {
     position: 'relative',

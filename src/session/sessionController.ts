@@ -53,7 +53,7 @@ export interface SessionGameSnapshot {
   playerId: string | null;
   canUndo?: boolean;
   canRedo?: boolean;
-  clueReceivedAt?: number | null;
+  buzzWindowReceivedAt?: number | null;
 }
 
 export type SessionScreen =
@@ -292,14 +292,14 @@ export class SessionController {
     pid: string | null,
     canUndo?: boolean,
     canRedo?: boolean,
-    clueReceivedAt?: number | null,
+    buzzWindowReceivedAt?: number | null,
   ): void {
     this.gameSnapshot = {
       state,
       playerId: pid,
       ...(canUndo != null ? { canUndo } : {}),
       ...(canRedo != null ? { canRedo } : {}),
-      ...(clueReceivedAt !== undefined ? { clueReceivedAt } : {}),
+      ...(buzzWindowReceivedAt !== undefined ? { buzzWindowReceivedAt } : {}),
     };
 
     if (!this.deps.persistence.enabled) {
@@ -647,7 +647,7 @@ export class SessionController {
               retry();
             }, this.timings.connectionTimeoutMs);
 
-            createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
+            createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
               const firstUpdate = !gameMounted;
               if (firstUpdate) {
                 if (!isActiveReconnect() || settled) return;
@@ -659,7 +659,7 @@ export class SessionController {
                 this.session = joinedSession;
                 if (this.persistenceStarted) void this.deps.persistence.saveSession(joinedSession);
               }
-              this.handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+              this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
               if (firstUpdate) {
                 this.screen = gameScreen;
                 this.emitState();
@@ -927,8 +927,8 @@ export class SessionController {
             isResume: !!msg.isResume,
           };
           let gameMounted = false;
-          createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
-            this.handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
+            this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
             if (!gameMounted) {
               gameMounted = true;
               keptMountedGameUp = true;
