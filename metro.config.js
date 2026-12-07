@@ -4,20 +4,20 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
-// The game-logic library in src/ uses Node-style relative imports with `.js`
+// The game-logic library in src/engine/ uses Node-style relative imports with `.js`
 // extensions (e.g. `./types.js`) that point at `.ts` sources. Metro doesn't
 // apply TypeScript's extension substitution, so rewrite those specifiers to be
 // extensionless and let Metro's normal source-extension resolution find the
 // `.ts` file.
 const defaultResolveRequest = config.resolver.resolveRequest;
-const srcDir = path.join(__dirname, 'src');
+const engineDir = path.join(__dirname, 'src', 'engine');
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   let rewritten = moduleName;
   if (
     moduleName.startsWith('.') &&
     moduleName.endsWith('.js') &&
-    context.originModulePath.startsWith(srcDir + path.sep)
+    context.originModulePath.startsWith(engineDir + path.sep)
   ) {
     rewritten = moduleName.slice(0, -'.js'.length);
   }

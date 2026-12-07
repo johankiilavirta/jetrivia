@@ -1,12 +1,23 @@
-const appJson = require('./app.json');
-
 // Keep the packaged default self-contained so local and cloud builds use the
 // same relay endpoint without loading app code.
 const DEFAULT_RELAY_HOST = 'wss://je-trivia-relay-johan.fly.dev';
 
 module.exports = {
-  ...appJson.expo,
+  name: 'JE Trivia',
+  slug: 'je-trivia',
+  scheme: 'jetrivia',
+  version: '1.0.0',
+  orientation: 'landscape',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'dark',
+  backgroundColor: '#0D0D0D',
+  splash: {
+    image: './assets/splash-icon.png',
+    resizeMode: 'contain',
+    backgroundColor: '#0D0D0D',
+  },
   ios: {
+    supportsTablet: false,
     bundleIdentifier: 'com.johank.jetrivia',
     infoPlist: {
       NSBluetoothAlwaysUsageDescription: 'JE Trivia uses Bluetooth to host and join games with nearby players when Wi-Fi is unavailable.',
@@ -14,6 +25,21 @@ module.exports = {
       NSBonjourServices: ['_jetrivia._tcp'],
     },
   },
+  android: {
+    adaptiveIcon: {
+      backgroundColor: '#0D0D0D',
+      foregroundImage: './assets/android-icon-foreground.png',
+      backgroundImage: './assets/android-icon-background.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    predictiveBackGestureEnabled: false,
+  },
+  web: {
+    favicon: './assets/favicon.png',
+  },
+  plugins: [
+    'expo-font',
+  ],
   extra: {
     eas: {
       projectId: 'f380b3c9-8e1e-4d18-a86e-739a8a553ceb',

@@ -2,11 +2,11 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createServer } from '../src/server.js';
-import { createInitialState } from '../src/reducer.js';
-import { buildServerOptions, validateResumeState } from '../src/gameSetup.js';
-import type { GameState } from '../src/types.js';
-import { STARTER_GAME } from '../data/starterGame.js';
+import { createServer } from '../src/engine/server.js';
+import { createInitialState } from '../src/engine/reducer.js';
+import { buildServerOptions, validateResumeState } from '../src/engine/gameSetup.js';
+import type { GameState } from '../src/engine/types.js';
+import { STARTER_GAME } from '../src/data/starterGame.js';
 import { Room, RoomServerTransport } from './room.js';
 
 /** How long an in-progress room survives with zero players connected. */

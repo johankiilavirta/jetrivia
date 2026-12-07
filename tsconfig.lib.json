@@ -2,7 +2,7 @@
   // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
     // File Layout
-    "rootDir": "src",
+    "rootDir": "src/engine",
     "outDir": "dist",
 
     // Environment Settings
@@ -43,9 +43,9 @@
 
     "moduleResolution": "bundler",
   },
-  "include": ["src"],
+  "include": ["src/engine"],
   // Tests aren't part of the shippable engine and may import app/ui modules
   // outside this build's rootDir; they're type-checked by tsconfig.json and
   // run by vitest.
-  "exclude": ["src/__tests__"]
+  "exclude": ["src/engine/__tests__"]
 }

@@ -37,7 +37,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/__tests__/**/*.ts'],
+    files: ['src/engine/__tests__/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
     },

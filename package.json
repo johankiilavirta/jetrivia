@@ -24,7 +24,6 @@
   },
   "keywords": [],
   "author": "Johan Kiilavirta",
-  "license": "MIT",
   "private": true,
   "dependencies": {
     "@expo-google-fonts/anton": "^0.4.2",

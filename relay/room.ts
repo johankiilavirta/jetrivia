@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { Transport } from '../src/transport.js';
+import type { Transport } from '../src/engine/transport.js';
 
 // --- Room types ---
 
