@@ -40,3 +40,22 @@ export const DEMOTION_PROMOTE_GRACE_MS = 6000;
  *  earned while the player was away. Join-first for a generous window;
  *  only a room that truly can't be found is worth resurrecting. */
 export const RETURNING_GUEST_PROMOTE_MS = 8000;
+
+/** Timing knobs `SessionController` accepts; tests shorten them. */
+export interface SessionTimings {
+  connectionTimeoutMs: number;
+  localConnectionTimeoutMs: number;
+  reconnectRetryMs: number;
+  localFailoverPromoteMs: number;
+  demotionPromoteGraceMs: number;
+  returningGuestPromoteMs: number;
+}
+
+export const DEFAULT_SESSION_TIMINGS: SessionTimings = {
+  connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
+  localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
+  reconnectRetryMs: RECONNECT_RETRY_MS,
+  localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
+  demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
+  returningGuestPromoteMs: RETURNING_GUEST_PROMOTE_MS,
+};

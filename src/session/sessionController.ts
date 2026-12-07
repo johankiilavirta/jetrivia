@@ -11,16 +11,9 @@
 import { createClient } from '../engine/client';
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
-import type { MatchResult } from './matchHistory';
-import { MatchRecorder, type SessionPersistenceStore } from './matchRecorder';
-import {
-  CONNECTION_TIMEOUT_MS,
-  DEMOTION_PROMOTE_GRACE_MS,
-  LOCAL_CONNECTION_TIMEOUT_MS,
-  LOCAL_FAILOVER_PROMOTE_MS,
-  RECONNECT_RETRY_MS,
-  RETURNING_GUEST_PROMOTE_MS,
-} from './timings';
+import { MatchRecorder } from './matchRecorder';
+import { DEFAULT_SESSION_TIMINGS, type SessionTimings } from './timings';
+import { runDevRoom, type SessionDevRoomOptions } from './devRoom';
 import {
   authorityFromMessage,
   createLeaderId,
@@ -29,137 +22,29 @@ import {
   isStaleAuthorityForSession,
   messageMatchesSessionAuthority,
   pickAuthority,
-  type SessionAuthority,
 } from './sessionAuthority';
 import {
   canAutoRejoinAfterPeerDisconnect,
   isLocalSessionMode,
-  type SessionMode,
   type SessionProvider,
 } from './sessionProvider';
 import type { SavedSession, SavedSnapshot } from './sessionStore';
+import type {
+  LocalRecoveryState,
+  PeerConnectionStatus,
+  SessionConnectOptions,
+  SessionControllerDeps,
+  SessionControllerEvent,
+  SessionControllerState,
+  SessionGameSnapshot,
+  SessionLobbyPlayer,
+  SessionReconnectOptions,
+  SessionScreen,
+  SessionStartGameOptions,
+} from './sessionTypes';
 
 export type { SessionPersistenceStore } from './matchRecorder';
-
-export type LocalRecoveryState = 'none' | 'reconnecting' | 'promoting';
-export type PeerConnectionStatus = 'connected' | 'remote-disconnected' | 'local-disconnected';
-
-export interface SessionLobbyPlayer {
-  peerId: string;
-  name: string;
-  isHost: boolean;
-}
-
-export interface SessionGameSnapshot {
-  state: GameState;
-  playerId: string | null;
-  canUndo?: boolean;
-  canRedo?: boolean;
-  buzzWindowReceivedAt?: number | null;
-}
-
-export type SessionScreen =
-  | { type: 'menu' }
-  | { type: 'join' }
-  | { type: 'lobby'; roomCode: number; isHost: boolean }
-  | { type: 'reconnecting'; roomCode: number }
-  | { type: 'game'; serverPeerId: string; roomCode: number; isResume?: boolean }
-  | { type: 'history' };
-
-export interface SessionTimings {
-  connectionTimeoutMs: number;
-  localConnectionTimeoutMs: number;
-  reconnectRetryMs: number;
-  localFailoverPromoteMs: number;
-  demotionPromoteGraceMs: number;
-  returningGuestPromoteMs: number;
-}
-
-export const DEFAULT_SESSION_TIMINGS: SessionTimings = {
-  connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
-  localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
-  reconnectRetryMs: RECONNECT_RETRY_MS,
-  localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
-  demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
-  returningGuestPromoteMs: RETURNING_GUEST_PROMOTE_MS,
-};
-
-export interface SessionControllerDeps {
-  createProvider: (mode: SessionMode, role: 'host' | 'guest', relayUrl: string) => SessionProvider;
-  buildRelayWsUrl: (host: string, port: string) => string;
-  connectionTimeoutMessage: (mode: SessionMode) => string;
-  persistence: SessionPersistenceStore;
-  timings?: Partial<SessionTimings>;
-  now?: () => number;
-  onWarn?: (message: string) => void;
-}
-
-export interface SessionConnectOptions {
-  mode: SessionMode;
-  playerName: string;
-  relayHost: string;
-  relayPort: string;
-  textToSpeechEnabled?: boolean;
-  resume?: SavedSnapshot;
-  requestedRoomCode?: number;
-  autoStart?: boolean;
-  authority?: SessionAuthority;
-  candidate?: boolean;
-  keepGameMounted?: boolean;
-  timeoutMs?: number;
-  isCancelled?: () => boolean;
-}
-
-export interface SessionReconnectOptions {
-  keepGameMounted?: boolean;
-  promoteDelayMs?: number;
-  textToSpeechEnabled?: boolean;
-}
-
-export interface SessionStartGameOptions {
-  gameId?: number | null;
-  buzzerDelay?: number | undefined;
-  textToSpeechEnabled: boolean;
-  buzzPenaltyEnabled: boolean;
-}
-
-export interface SessionDevRoomOptions {
-  roomCode: number;
-  playerName: string;
-  relayHost: string;
-  relayPort: string;
-  devPlayers: number;
-  devGame: number | null;
-  textToSpeechEnabled: boolean;
-  buzzPenaltyEnabled: boolean;
-}
-
-export interface SessionControllerState {
-  screen: SessionScreen;
-  transport: SessionProvider | null;
-  myPeerId: string | null;
-  session: SavedSession | null;
-  pendingResumeBoard: GameData | null;
-  boardData: GameData | null;
-  gameSnapshot: SessionGameSnapshot | null;
-  lobbyPlayers: SessionLobbyPlayer[];
-  lobbyError: string | null;
-  joinError: string | null;
-  joinSearching: boolean;
-  localRecovery: LocalRecoveryState;
-  peerConnectionStatus: PeerConnectionStatus;
-  lobbyFadingOut: boolean;
-  pendingGameScreen: Extract<SessionScreen, { type: 'game' }> | null;
-  resumeAvailable: boolean;
-}
-
-export type SessionControllerEvent =
-  | { type: 'state-changed'; state: SessionControllerState }
-  | { type: 'join-lobby-ready'; roomCode: number }
-  | { type: 'room-created'; roomCode: number; keepGameMounted: boolean }
-  | { type: 'connect-failed'; action: 'create' | 'join'; message: string }
-  | { type: 'leave-requested' }
-  | { type: 'matches-updated'; matches: MatchResult[] };
+export type { SessionControllerEvent } from './sessionTypes';
 
 interface ReconnectControl {
   cancelled: boolean;
@@ -402,6 +287,7 @@ export class SessionController {
     }
   }
 
+  /** Development shortcut (EXPO_PUBLIC_ROOM); the flow lives in devRoom.ts. */
   connectDevRoom(options: SessionDevRoomOptions): void {
     if (this.disposed) return;
     this.connectGeneration += 1;
@@ -415,65 +301,33 @@ export class SessionController {
     );
     this.transport = transport;
     const attemptGen = this.connectGeneration;
-    const isStale = () => this.disposed || this.connectGeneration !== attemptGen;
-
-    transport.onControlMessage((msg) => {
-      if (isStale()) return;
-      switch (msg.type) {
-        case 'room-created':
-          this.screen = { type: 'lobby', roomCode: options.roomCode, isHost: true };
-          this.emitState();
-          break;
-        case 'lobby-update': {
-          const players = msg.players as SessionLobbyPlayer[];
-          this.lobbyPlayers = players;
-          this.emitState();
-          const me = players.find(p => p.peerId === this.myPeerId);
-          if (players.length >= options.devPlayers && me?.isHost) {
-            transport.startGame({
-              ...(options.devGame != null ? { gameId: options.devGame } : {}),
-              textToSpeechEnabled: options.textToSpeechEnabled,
-              buzzPenaltyEnabled: options.buzzPenaltyEnabled,
-            });
-          }
-          break;
-        }
-        case 'game-started': {
-          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
-            if (isStale()) return;
-            this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
-          });
-          const board = (msg.board as GameData) ?? null;
-          this.boardData = board;
-          this.matchRecorder.setGameNumber(board?.gameNumber ?? null);
-          this.screen = {
-            type: 'game',
-            serverPeerId: msg.serverPeerId as string,
-            roomCode: options.roomCode,
-          };
-          this.emitState();
-          break;
-        }
-        case 'room-error':
-          if (msg.message === 'Room not found') {
-            transport.createRoom(options.playerName, options.roomCode);
-          } else {
-            this.lobbyError = msg.message as string;
-            this.emitState();
-          }
-          break;
-      }
-    });
-
-    void transport.ready.then((peerId) => {
-      if (isStale()) {
-        transport.stop();
-        return;
-      }
-      this.myPeerId = peerId;
-      transport.joinRoom(options.roomCode, options.playerName);
-      this.screen = { type: 'lobby', roomCode: options.roomCode, isHost: false };
-      this.emitState();
+    runDevRoom(transport, options, {
+      isCurrent: () => !this.disposed && this.connectGeneration === attemptGen,
+      myPeerId: () => this.myPeerId,
+      setMyPeerId: (peerId) => {
+        this.myPeerId = peerId;
+      },
+      showLobby: (isHost) => {
+        this.screen = { type: 'lobby', roomCode: options.roomCode, isHost };
+        this.emitState();
+      },
+      setLobbyPlayers: (players) => {
+        this.lobbyPlayers = players;
+        this.emitState();
+      },
+      setLobbyError: (message) => {
+        this.lobbyError = message;
+        this.emitState();
+      },
+      handleStateUpdate: (state, pid, cu, cr, buzzWindowReceivedAt) => {
+        this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
+      },
+      enterGame: (serverPeerId, board) => {
+        this.boardData = board;
+        this.matchRecorder.setGameNumber(board?.gameNumber ?? null);
+        this.screen = { type: 'game', serverPeerId, roomCode: options.roomCode };
+        this.emitState();
+      },
     });
   }
 
