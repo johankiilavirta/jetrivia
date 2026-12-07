@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInitialState } from '../reducer.js';
+import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
 
 /** In-memory AsyncStorage stand-in (no native storage under vitest). */
@@ -30,7 +30,7 @@ import {
   saveSnapshotState,
   loadTextToSpeechEnabled,
   saveTextToSpeechEnabled,
-} from '../../session/sessionStore';
+} from '../sessionStore';
 
 const board: GameData = {
   gameNumber: 42,

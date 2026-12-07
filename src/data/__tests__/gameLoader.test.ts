@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { getVisibleBoard, loadGame, loadGameInfo, loadGameIndex, toBoardDefinition, makeClueGetter } from '../../data/gameLoader.js';
-import type { GameData } from '../../data/gameLoader.js';
-import { setImportedGameSource } from '../../data/importedGameStore.js';
-import type { BoardDefinition } from '../../data/boardTypes.js';
+import { getVisibleBoard, loadGame, loadGameInfo, loadGameIndex, toBoardDefinition, makeClueGetter } from '../gameLoader.js';
+import type { GameData } from '../gameLoader.js';
+import { setImportedGameSource } from '../importedGameStore.js';
+import type { BoardDefinition } from '../boardTypes.js';
 
 /** 6 categories × 5 clues, ids laid out column-major (col*5 + row → 0..29). */
 function sixCatBoard(): BoardDefinition {

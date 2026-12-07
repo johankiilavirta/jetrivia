@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createClient, sendAction, type GameClient } from '../client.js';
-import { createInitialState } from '../reducer.js';
+import { createClient, sendAction, type GameClient } from '../../engine/client.js';
+import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
-import type { SessionControlMessage } from '../../session/sessionProvider';
+import type { SessionControlMessage } from '../sessionProvider';
 
 /**
  * Fake in-JS "native layer" standing in for the NearbyNetwork Expo module
@@ -137,7 +137,7 @@ vi.mock('../../data/gameLoader', () => ({
 }));
 
 // Import after the mocks so the provider binds to the fake native module.
-import { NearbySessionProvider } from '../../session/nearbySessionProvider';
+import { NearbySessionProvider } from '../nearbySessionProvider';
 
 interface TestPeer {
   provider: NearbySessionProvider;

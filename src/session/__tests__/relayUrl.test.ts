@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { relayUrls } from '../../session/relayUrl';
-import { DEFAULT_RELAY_HOST } from '../../session/relayDefaults';
+import { relayUrls } from '../relayUrl';
+import { DEFAULT_RELAY_HOST } from '../relayDefaults';
 
 afterEach(() => {
   vi.unstubAllGlobals();

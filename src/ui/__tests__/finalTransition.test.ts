@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState } from '../reducer.js';
-import type { GameState } from '../types.js';
-import { classifyFinalTransition } from '../../ui/networked/finalTransition';
+import { createInitialState } from '../../engine/reducer.js';
+import type { GameState } from '../../engine/types.js';
+import { classifyFinalTransition } from '../networked/finalTransition';
 
 const FINAL_CLUE = {
   id: -1,

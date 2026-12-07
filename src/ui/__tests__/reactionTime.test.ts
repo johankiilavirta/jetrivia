@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatReactionTime } from '../../ui/components/reactionTime';
+import { formatReactionTime } from '../components/reactionTime';
 
 describe('formatReactionTime', () => {
   it.each([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionModeForRoomCode } from '../../session/roomCodes';
+import { connectionModeForRoomCode } from '../roomCodes';
 
 describe('connectionModeForRoomCode', () => {
   it('routes 100–399 to bluetooth sessions', () => {

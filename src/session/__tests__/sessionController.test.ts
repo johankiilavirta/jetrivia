@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInitialState } from '../reducer.js';
-import type { GameState } from '../types.js';
-import type { SessionAuthority } from '../../session/sessionAuthority';
+import { createInitialState } from '../../engine/reducer.js';
+import type { GameState } from '../../engine/types.js';
+import type { SessionAuthority } from '../sessionAuthority';
 import {
   SessionController,
   type SessionControllerEvent,
   type SessionPersistenceStore,
-} from '../../session/sessionController';
-import { buildGameKey } from '../../session/matchKey';
-import { DEMOTION_PROMOTE_GRACE_MS, RETURNING_GUEST_PROMOTE_MS } from '../../session/timings';
+} from '../sessionController';
+import { buildGameKey } from '../matchKey';
+import { DEMOTION_PROMOTE_GRACE_MS, RETURNING_GUEST_PROMOTE_MS } from '../timings';
 import type {
   SessionControlMessage,
   SessionMode,
   SessionProvider,
   StartGameOptions,
-} from '../../session/sessionProvider';
-import type { SavedSession, SavedSnapshot } from '../../session/sessionStore';
+} from '../sessionProvider';
+import type { SavedSession, SavedSnapshot } from '../sessionStore';
 
 class FakeSessionProvider implements SessionProvider {
   readonly mode: SessionMode;

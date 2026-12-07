@@ -17,7 +17,7 @@ import type { GameData, RoundNumber } from '../../data/gameLoader';
 import type { MatchResult } from '../../session/matchHistory';
 import type { SessionMode } from '../../session/sessionProvider';
 import { triggerBuzzFeedback } from '../../session/buzzFeedback';
-import { useClueNarration } from '../../session/useClueNarration';
+import { useClueNarration } from './useClueNarration';
 import { InGameSettingsScreen } from '../screens/InGameSettingsScreen';
 import { ChooseClueScreen } from '../screens/ChooseClueScreen';
 import { ClueScreen } from '../screens/ClueScreen';

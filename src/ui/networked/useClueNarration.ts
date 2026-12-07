@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import type { Transport } from '../engine/transport';
-import type { GameStatus } from '../engine/types';
-import { lookupSpokenText } from './ttsCache';
+import type { Transport } from '../../engine/transport';
+import type { GameStatus } from '../../engine/types';
+import { lookupSpokenText } from '../../session/ttsCache';
 
 // Lazily resolved best-quality English voice (Premium > Enhanced > default).
 let bestVoicePromise: Promise<string | undefined> | null = null;

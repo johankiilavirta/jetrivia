@@ -9,7 +9,7 @@ import {
   normalizeAuthorityStatus,
   pickAuthority,
   type AuthorityClaim,
-} from '../../session/sessionAuthority';
+} from '../sessionAuthority';
 
 const claim = (
   epoch: number,

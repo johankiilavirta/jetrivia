@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hasCompleteCategories, nextCompleteGameNumber } from '../../data/gameSelection.js';
-import type { GameInfo } from '../../data/gameLoader.js';
+import { hasCompleteCategories, nextCompleteGameNumber } from '../gameSelection.js';
+import type { GameInfo } from '../gameLoader.js';
 
 function info(...clueCounts: number[]): GameInfo {
   return {
