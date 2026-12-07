@@ -3,8 +3,10 @@ import * as http from 'http';
 import * as path from 'path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer } from '../src/server.js';
+import { createInitialState } from '../src/reducer.js';
 import { buildServerOptions, validateResumeState } from '../src/gameSetup.js';
 import type { GameState } from '../src/types.js';
+import { STARTER_GAME } from '../data/starterGame.js';
 import { Room, RoomPlayer, RoomServerTransport } from './room.js';
 
 /** How long an in-progress room survives with zero players connected. */
@@ -53,7 +55,7 @@ interface CategoryInfo { name: string; clueCount: number }
 
 interface GameInfo {
   airDate: string;
-  season: number;
+  season: number | null;
   round1: CategoryInfo[];
   round2: CategoryInfo[];
 }
@@ -63,13 +65,40 @@ export interface CategoryData { name: string; clues: RawClue[] }
 export interface FullGameData {
   gameNumber: number;
   airDate: string;
-  season: number;
+  season: number | null;
   round1: CategoryData[];
   round2: CategoryData[];
   final?: { category: string; text: string; answer: string };
 }
 
+function starterFullGame(): FullGameData {
+  return {
+    gameNumber: STARTER_GAME.gameNumber,
+    airDate: STARTER_GAME.airDate,
+    season: null,
+    round1: STARTER_GAME.round1,
+    round2: STARTER_GAME.round2,
+    ...(STARTER_GAME.final ? { final: STARTER_GAME.final } : {}),
+  };
+}
+
+function isValidBoard(value: unknown): value is FullGameData {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<FullGameData>;
+  return Array.isArray(candidate.round1) && candidate.round1.length > 0 && Array.isArray(candidate.round2);
+}
+
 function lookupGame(gameNumber: number): GameInfo | null {
+  const toInfo = (c: RawCategory): CategoryInfo => ({ name: c.name, clueCount: c.clues.length });
+  if (gameNumber === 0) {
+    return {
+      airDate: STARTER_GAME.airDate,
+      season: null,
+      round1: STARTER_GAME.round1.map(toInfo),
+      round2: STARTER_GAME.round2.map(toInfo),
+    };
+  }
+
   const game = getRawGame(gameNumber);
   if (!game) return null;
 
@@ -78,7 +107,6 @@ function lookupGame(gameNumber: number): GameInfo | null {
     const season = index.seasons.find(s => gameNumber >= s.startGame && gameNumber <= s.endGame)!;
     const year = parseInt(season.file.replace('season-', '').replace('.json', ''), 10);
     const seasonNumber = year - 1983;
-    const toInfo = (c: RawCategory): CategoryInfo => ({ name: c.name, clueCount: c.clues.length });
 
     return {
       airDate: game.airDate,
@@ -92,6 +120,8 @@ function lookupGame(gameNumber: number): GameInfo | null {
 }
 
 function lookupFullGame(gameNumber: number): FullGameData | null {
+  if (gameNumber === 0) return starterFullGame();
+
   const game = getRawGame(gameNumber);
   if (!game) return null;
 
@@ -370,10 +400,13 @@ function startServer(portIndex: number): void {
             return;
           }
 
-          const gameId = msg.gameId ? Number(msg.gameId) : null;
+          const gameId = msg.gameId != null && msg.gameId !== '' ? Number(msg.gameId) : null;
+          const providedBoard = isValidBoard(msg.board) ? msg.board : null;
           const gameData = resumeState
             ? (resume?.board ?? null)
-            : gameId ? lookupFullGame(gameId) : null;
+            : providedBoard
+              ?? (gameId != null && Number.isFinite(gameId) ? lookupFullGame(gameId) : null)
+              ?? starterFullGame();
           const buzzerDelay = Number(msg.buzzerDelay);
           const serverOptions = buildServerOptions(
             gameData,
@@ -399,7 +432,6 @@ function startServer(portIndex: number): void {
               ? [...getClueIds(gameData.round1, 0), ...getClueIds(gameData.round2, 30)]
               : Array.from({ length: serverOptions.totalClues }, (_, i) => i);
 
-            const { createInitialState } = require('../src/reducer.js');
             const init = createInitialState(playerNames, serverOptions.totalClues, gameData?.final ?? null);
             init.burnedClueIds = allIds.slice(0, -1);
             serverOptions.initialState = init;

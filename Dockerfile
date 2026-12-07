@@ -9,7 +9,7 @@ RUN npm install tsx@^4.19.4 ws@^8.18.1
 
 COPY relay ./relay
 COPY src ./src
-COPY data/seasons ./data/seasons
+COPY data/starterGame.ts ./data/starterGame.ts
 
 ENV NODE_ENV=production
 EXPOSE 8787

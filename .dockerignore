@@ -3,3 +3,6 @@ dist
 ios
 .git
 .expo
+data/seasons
+private-question-files
+scripts/raw
