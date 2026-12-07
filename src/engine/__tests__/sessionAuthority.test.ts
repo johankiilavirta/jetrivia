@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  authorityFromMessage,
   compareAuthority,
   compareAuthorityClaims,
+  isMissedLiveness,
+  isStaleAuthorityForSession,
+  messageMatchesSessionAuthority,
   normalizeAuthorityStatus,
+  pickAuthority,
   type AuthorityClaim,
 } from '../../session/sessionAuthority';
 
@@ -55,5 +60,68 @@ describe('normalizeAuthorityStatus', () => {
     expect(normalizeAuthorityStatus(null)).toBe('active');
     expect(normalizeAuthorityStatus('CANDIDATE')).toBe('active');
     expect(normalizeAuthorityStatus(42)).toBe('active');
+  });
+});
+
+describe('authorityFromMessage', () => {
+  it('returns null when the message carries no roomId', () => {
+    expect(authorityFromMessage({ type: 'welcome' })).toBeNull();
+    expect(authorityFromMessage({ roomId: 42 })).toBeNull();
+  });
+
+  it('reads the triple and normalizes epoch and leaderId', () => {
+    expect(authorityFromMessage({ roomId: 'room-a', epoch: 3.7, leaderId: 'leader-x' }))
+      .toEqual({ roomId: 'room-a', epoch: 3, leaderId: 'leader-x' });
+    expect(authorityFromMessage({ roomId: 'room-a', epoch: -1, leaderId: '' }))
+      .toEqual({ roomId: 'room-a', epoch: 1, leaderId: '' });
+  });
+});
+
+describe('pickAuthority', () => {
+  it('strips everything but the authority triple', () => {
+    const session = { roomId: 'room-a', epoch: 2, leaderId: 'leader-x', isHost: true, playerName: 'Ann' };
+    expect(pickAuthority(session)).toEqual({ roomId: 'room-a', epoch: 2, leaderId: 'leader-x' });
+  });
+});
+
+describe('isMissedLiveness', () => {
+  it('treats missed and dead as missed, anything else as live', () => {
+    expect(isMissedLiveness({ state: 'missed' })).toBe(true);
+    expect(isMissedLiveness({ state: 'dead' })).toBe(true);
+    expect(isMissedLiveness({ state: 'connected' })).toBe(false);
+    expect(isMissedLiveness({})).toBe(false);
+  });
+});
+
+describe('messageMatchesSessionAuthority', () => {
+  const session = { roomId: 'room-a', epoch: 2, leaderId: 'leader-x' };
+
+  it('matches messages without an authority (legacy peers)', () => {
+    expect(messageMatchesSessionAuthority({ type: 'host-liveness' }, session)).toBe(true);
+  });
+
+  it('matches only the exact same triple', () => {
+    expect(messageMatchesSessionAuthority({ roomId: 'room-a', epoch: 2, leaderId: 'leader-x' }, session)).toBe(true);
+    expect(messageMatchesSessionAuthority({ roomId: 'room-a', epoch: 3, leaderId: 'leader-x' }, session)).toBe(false);
+    expect(messageMatchesSessionAuthority({ roomId: 'room-a', epoch: 2, leaderId: 'leader-y' }, session)).toBe(false);
+    expect(messageMatchesSessionAuthority({ roomId: 'room-b', epoch: 2, leaderId: 'leader-x' }, session)).toBe(false);
+  });
+});
+
+describe('isStaleAuthorityForSession', () => {
+  const session = { roomId: 'room-a', epoch: 2, leaderId: 'leader-m' };
+
+  it('treats a different room as stale', () => {
+    expect(isStaleAuthorityForSession({ roomId: 'room-b', epoch: 9, leaderId: 'leader-z' }, session)).toBe(true);
+  });
+
+  it('treats an older epoch or lower leader as stale', () => {
+    expect(isStaleAuthorityForSession({ roomId: 'room-a', epoch: 1, leaderId: 'leader-z' }, session)).toBe(true);
+    expect(isStaleAuthorityForSession({ roomId: 'room-a', epoch: 2, leaderId: 'leader-a' }, session)).toBe(true);
+  });
+
+  it('accepts the same or a newer authority', () => {
+    expect(isStaleAuthorityForSession({ roomId: 'room-a', epoch: 2, leaderId: 'leader-m' }, session)).toBe(false);
+    expect(isStaleAuthorityForSession({ roomId: 'room-a', epoch: 3, leaderId: 'leader-a' }, session)).toBe(false);
   });
 });
