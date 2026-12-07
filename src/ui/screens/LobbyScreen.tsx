@@ -15,6 +15,7 @@ import { sanitizeText } from '../../engine/sanitizeText';
 import { loadGameIndex, type GameData } from '../../data/gameLoader';
 import { nextCompleteGameNumber } from '../../data/gameSelection';
 import type { SessionMode } from '../../session/sessionProvider';
+import { useAppPreferences } from '../../session/AppPreferencesContext';
 import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
@@ -33,12 +34,6 @@ interface LobbyScreenProps {
   onLeave: () => void;
   onNewGame?: () => void;
   onJoinGame?: () => void;
-  playerName?: string;
-  onNameChange?: (name: string) => void;
-  relayHost?: string;
-  onRelayHostChange?: (host: string) => void;
-  relayPort?: string;
-  onRelayPortChange?: (port: string) => void;
   /** Local sessions preview from the bundled archive; online uses the relay. */
   sessionMode?: SessionMode | undefined;
   gameId?: string;
@@ -51,18 +46,6 @@ interface LobbyScreenProps {
   /** Lock an early buzzer out for 250ms. Default off. */
   buzzPenaltyEnabled?: boolean;
   onBuzzPenaltyChange?: (enabled: boolean) => void;
-  /** Vibrate when buzzing opens. Default off. */
-  vibrationEnabled?: boolean | undefined;
-  onVibrationChange?: (enabled: boolean) => void;
-  /** Read clues aloud on the host device. */
-  textToSpeechEnabled?: boolean | undefined;
-  onTextToSpeechChange?: (enabled: boolean) => void;
-  /** Master toggle for in-game animations (default on). */
-  animationsEnabled?: boolean;
-  onAnimationsChange?: (enabled: boolean) => void;
-  /** How many category columns to show (1, 4, 5, or 6). Default 6. */
-  visibleCategories?: number | undefined;
-  onVisibleCategoriesChange?: ((n: number) => void) | undefined;
   /** Host calls this to remove a player from the lobby. */
   onKickPlayer?: (peerId: string) => void;
   error?: string | null;
@@ -85,6 +68,7 @@ const EMPTY_BURNED: number[] = [];
 
 export function LobbyScreen(props: LobbyScreenProps) {
   const { width, height } = useWindowDimensions();
+  const prefs = useAppPreferences();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
   const [showAdvanced, setShowAdvanced] = useState(false);
   const {
@@ -103,9 +87,9 @@ export function LobbyScreen(props: LobbyScreenProps) {
     onGameIdChange: props.onGameIdChange,
     resumeBoard: props.resumeBoard,
     sessionMode: props.sessionMode,
-    relayHost: props.relayHost,
-    relayPort: props.relayPort,
-    visibleCategories: props.visibleCategories,
+    relayHost: prefs.relayHost,
+    relayPort: prefs.relayPort,
+    visibleCategories: prefs.visibleCategories,
   });
   // The backdrop board needs one native layout pass to determine its exact
   // value font size. Keep that pass covered so its first visible frame is
@@ -491,12 +475,12 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const sortedSlots = useMemo((): (LobbyPlayer | null)[] => {
     const hostPlayer = props.players.find(p => p.isHost)
       // Pre-populate with local name so the bug never shows WAITING→name flash.
-      ?? (props.isHost && props.playerName
-        ? { peerId: 'local-host', name: props.playerName, isHost: true }
+      ?? (props.isHost && prefs.playerName
+        ? { peerId: 'local-host', name: prefs.playerName, isHost: true }
         : null);
     const guestPlayer = props.players.find(p => !p.isHost) ?? null;
     return [hostPlayer, guestPlayer];
-  }, [props.players, props.isHost, props.playerName]);
+  }, [props.players, props.isHost, prefs.playerName]);
 
   // ── Gesture handling ──────────────────────────────────────────────────────
 
@@ -956,16 +940,16 @@ export function LobbyScreen(props: LobbyScreenProps) {
                           <Pressable
                             style={styles.toggleBox}
                             onPress={() =>
-                              props.onAnimationsChange?.(!(props.animationsEnabled ?? true))
+                              prefs.setAnimationsEnabled(!prefs.animationsEnabled)
                             }
                           >
                             <Text
                               style={[
                                 styles.toggleText,
-                                !(props.animationsEnabled ?? true) && styles.toggleTextOff,
+                                !prefs.animationsEnabled && styles.toggleTextOff,
                               ]}
                             >
-                              {(props.animationsEnabled ?? true) ? 'ON' : 'OFF'}
+                              {prefs.animationsEnabled ? 'ON' : 'OFF'}
                             </Text>
                           </Pressable>
                         </View>
@@ -974,12 +958,12 @@ export function LobbyScreen(props: LobbyScreenProps) {
                           <Text style={styles.label} numberOfLines={1}>VIBRATION</Text>
                           <Pressable
                             accessibilityRole="switch"
-                            accessibilityState={{ checked: !!props.vibrationEnabled }}
+                            accessibilityState={{ checked: prefs.vibrationEnabled }}
                             style={styles.toggleBox}
-                            onPress={() => props.onVibrationChange?.(!props.vibrationEnabled)}
+                            onPress={() => prefs.setVibrationEnabled(!prefs.vibrationEnabled)}
                           >
-                            <Text style={[styles.toggleText, !props.vibrationEnabled && styles.toggleTextOff]}>
-                              {props.vibrationEnabled ? 'ON' : 'OFF'}
+                            <Text style={[styles.toggleText, !prefs.vibrationEnabled && styles.toggleTextOff]}>
+                              {prefs.vibrationEnabled ? 'ON' : 'OFF'}
                             </Text>
                           </Pressable>
                         </View>
@@ -1003,12 +987,12 @@ export function LobbyScreen(props: LobbyScreenProps) {
                             <Text style={styles.label} numberOfLines={1}>TEXT TO SPEECH</Text>
                             <Pressable
                               accessibilityRole="switch"
-                              accessibilityState={{ checked: !!props.textToSpeechEnabled }}
+                              accessibilityState={{ checked: prefs.textToSpeechEnabled }}
                               style={styles.toggleBox}
-                              onPress={() => props.onTextToSpeechChange?.(!props.textToSpeechEnabled)}
+                              onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
                             >
-                              <Text style={[styles.toggleText, !props.textToSpeechEnabled && styles.toggleTextOff]}>
-                                {props.textToSpeechEnabled ? 'ON' : 'OFF'}
+                              <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
+                                {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
                               </Text>
                             </Pressable>
                           </View>
@@ -1018,12 +1002,12 @@ export function LobbyScreen(props: LobbyScreenProps) {
                           <Text style={styles.label} numberOfLines={1}>CATEGORIES</Text>
                           <View style={styles.catCountRow}>
                             {([1, 4, 5, 6] as const).map(n => {
-                              const active = (props.visibleCategories ?? 6) === n;
+                              const active = prefs.visibleCategories === n;
                               return (
                                 <Pressable
                                   key={n}
                                   style={styles.catCountBtn}
-                                  onPress={() => props.onVisibleCategoriesChange?.(n)}
+                                  onPress={() => prefs.setVisibleCategories(n)}
                                 >
                                   <Text style={[styles.catCountText, active && styles.catCountTextActive]}>
                                     {n}

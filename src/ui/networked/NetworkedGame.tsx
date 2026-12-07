@@ -23,6 +23,7 @@ import { ChooseClueScreen } from '../screens/ChooseClueScreen';
 import { ClueScreen } from '../screens/ClueScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { colors, type as typeTokens } from '../theme/tokens';
+import { useAppPreferences } from '../../session/AppPreferencesContext';
 import { useBuzzAndAnswer } from './useBuzzAndAnswer';
 import { useVisibleGameState } from './useVisibleGameState';
 
@@ -41,38 +42,25 @@ interface NetworkedGameProps {
   localIsHost?: boolean;
   localRecovery?: 'none' | 'reconnecting' | 'promoting';
   roomCode?: number;
-  relayHost?: string;
-  relayPort?: string;
   onLeave?: () => void;
   onKickPlayer?: (() => void) | undefined;
   onNewGame?: () => void;
   onJoinGame?: () => void;
   onBoardVisible?: () => void;
-  playerName?: string;
-  onNameChange?: (name: string) => void;
-  relayHostSetting?: string;
-  onRelayHostChange?: (host: string) => void;
-  relayPortSetting?: string;
-  onRelayPortChange?: (port: string) => void;
-  /** Master toggle for in-game animations (set in the lobby). Default on. */
-  animationsEnabled?: boolean;
-  /** Vibrate locally when the shared buzz window opens. */
-  vibrationEnabled?: boolean;
-  onVibrationChange?: (enabled: boolean) => void;
-  /** Read each regular clue aloud on the host device. */
-  textToSpeechEnabled?: boolean;
-  onTextToSpeechChange?: (enabled: boolean) => void;
-  onAnimationsChange?: (enabled: boolean) => void;
-  /** How many category columns to show (1, 4, 5, or 6). Default 6. */
-  visibleCategories?: number | undefined;
-  onVisibleCategoriesChange?: (n: number) => void;
   isResume?: boolean | undefined;
   /** Locally recorded finished games, newest first (last-5 chips row). */
   recentMatches?: MatchResult[];
   sessionMode?: SessionMode | undefined;
 }
 
-export function NetworkedGame({ transport, serverPeerId, initialState, boardData, peerConnectionStatus = 'connected', localIsHost = false, localRecovery = 'none', roomCode, relayHost, relayPort, onLeave, onKickPlayer, onNewGame, onBoardVisible, playerName, onNameChange, relayHostSetting, onRelayHostChange, relayPortSetting, onRelayPortChange, animationsEnabled = true, vibrationEnabled = false, onVibrationChange, textToSpeechEnabled = false, onTextToSpeechChange, onAnimationsChange, visibleCategories = 6, onVisibleCategoriesChange, isResume, recentMatches, sessionMode }: NetworkedGameProps) {
+export function NetworkedGame({ transport, serverPeerId, initialState, boardData, peerConnectionStatus = 'connected', localIsHost = false, localRecovery = 'none', roomCode, onLeave, onKickPlayer, onNewGame, onBoardVisible, isResume, recentMatches, sessionMode }: NetworkedGameProps) {
+  const {
+    animationsEnabled,
+    vibrationEnabled,
+    textToSpeechEnabled,
+    setTextToSpeechEnabled,
+    visibleCategories,
+  } = useAppPreferences();
   // createClient is called in App.tsx before this component mounts, so
   // STATE_UPDATE messages are never lost. App.tsx passes the latest state
   // down as initialState (updated on every STATE_UPDATE from the server).
@@ -111,7 +99,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     serverPeerId,
     localIsHost,
     textToSpeechEnabled,
-    onTextToSpeechChange,
+    onTextToSpeechChange: setTextToSpeechEnabled,
     status: gameState?.status,
     clueId: gameState?.activeClue?.id,
     clueText: gameState?.activeClue?.text,
@@ -607,23 +595,9 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
           onClose={() => setSettingsOpen(false)}
           onQuit={onLeave ?? (() => {})}
           onKickPlayer={localIsHost ? onKickPlayer : undefined}
-          animationsEnabled={animationsEnabled}
-          onAnimationsChange={onAnimationsChange ?? (() => {})}
-          vibrationEnabled={vibrationEnabled}
-          onVibrationChange={onVibrationChange ?? (() => {})}
-          textToSpeechEnabled={textToSpeechEnabled}
-          onTextToSpeechChange={onTextToSpeechChange ?? (() => {})}
           showTextToSpeech={localIsHost}
-          visibleCategories={visibleCategories}
-          onVisibleCategoriesChange={onVisibleCategoriesChange ?? (() => {})}
           showLastClueButton={showLastClueButton}
           onShowLastClueButtonChange={setShowLastClueButton}
-          playerName={playerName ?? ''}
-          onNameChange={onNameChange ?? (() => {})}
-          relayHost={relayHostSetting ?? relayHost ?? 'localhost'}
-          onRelayHostChange={onRelayHostChange ?? (() => {})}
-          relayPort={relayPortSetting ?? relayPort ?? '8787'}
-          onRelayPortChange={onRelayPortChange ?? (() => {})}
           roomCode={roomCode}
           sessionMode={sessionMode}
         />

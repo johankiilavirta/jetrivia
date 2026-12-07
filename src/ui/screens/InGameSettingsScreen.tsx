@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { SessionMode } from '../../session/sessionProvider';
+import { useAppPreferences } from '../../session/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 
 const SETTINGS_COMMIT = 60;
@@ -20,30 +21,16 @@ interface InGameSettingsScreenProps {
   onQuit: () => void;
   /** Host-only removal that leaves the current game running locally. */
   onKickPlayer?: (() => void) | undefined;
-  animationsEnabled: boolean;
-  onAnimationsChange: (enabled: boolean) => void;
-  vibrationEnabled: boolean;
-  onVibrationChange: (enabled: boolean) => void;
-  textToSpeechEnabled: boolean;
-  onTextToSpeechChange: (enabled: boolean) => void;
   showTextToSpeech?: boolean;
-  visibleCategories: number;
-  onVisibleCategoriesChange: (n: number) => void;
   showLastClueButton: boolean;
   onShowLastClueButtonChange: (visible: boolean) => void;
-  /** Kept in interface for compatibility — not rendered. */
-  playerName?: string;
-  onNameChange?: (name: string) => void;
-  relayHost?: string;
-  onRelayHostChange?: (host: string) => void;
-  relayPort?: string;
-  onRelayPortChange?: (port: string) => void;
   roomCode?: number | undefined;
   sessionMode?: SessionMode | undefined;
 }
 
 export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
   const { height } = useWindowDimensions();
+  const prefs = useAppPreferences();
 
   // ── Gradient backdrop (phase 1 / phase 2) ─────────────────────────────────
   const gradientH = useRef(new Animated.Value(0)).current;
@@ -264,10 +251,10 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
                 <Text style={styles.label}>ANIMATIONS</Text>
                 <Pressable
                   style={styles.toggleBox}
-                  onPress={() => props.onAnimationsChange(!props.animationsEnabled)}
+                  onPress={() => prefs.setAnimationsEnabled(!prefs.animationsEnabled)}
                 >
-                  <Text style={[styles.toggleText, !props.animationsEnabled && styles.toggleTextOff]}>
-                    {props.animationsEnabled ? 'ON' : 'OFF'}
+                  <Text style={[styles.toggleText, !prefs.animationsEnabled && styles.toggleTextOff]}>
+                    {prefs.animationsEnabled ? 'ON' : 'OFF'}
                   </Text>
                 </Pressable>
               </View>
@@ -276,12 +263,12 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
                 <Text style={styles.label}>CATEGORIES</Text>
                 <View style={styles.catCountRow}>
                   {([1, 4, 5, 6] as const).map(n => {
-                    const active = props.visibleCategories === n;
+                    const active = prefs.visibleCategories === n;
                     return (
                       <Pressable
                         key={n}
                         style={styles.catCountBtn}
-                        onPress={() => props.onVisibleCategoriesChange(n)}
+                        onPress={() => prefs.setVisibleCategories(n)}
                       >
                         <Text style={[styles.catCountText, active && styles.catCountTextActive]}>
                           {n}
@@ -313,12 +300,12 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
                 <Text style={styles.label}>VIBRATION</Text>
                 <Pressable
                   accessibilityRole="switch"
-                  accessibilityState={{ checked: props.vibrationEnabled }}
+                  accessibilityState={{ checked: prefs.vibrationEnabled }}
                   style={styles.toggleBox}
-                  onPress={() => props.onVibrationChange(!props.vibrationEnabled)}
+                  onPress={() => prefs.setVibrationEnabled(!prefs.vibrationEnabled)}
                 >
-                  <Text style={[styles.toggleText, !props.vibrationEnabled && styles.toggleTextOff]}>
-                    {props.vibrationEnabled ? 'ON' : 'OFF'}
+                  <Text style={[styles.toggleText, !prefs.vibrationEnabled && styles.toggleTextOff]}>
+                    {prefs.vibrationEnabled ? 'ON' : 'OFF'}
                   </Text>
                 </Pressable>
               </View>
@@ -327,12 +314,12 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
                   <Text style={styles.label}>TEXT TO SPEECH</Text>
                   <Pressable
                     accessibilityRole="switch"
-                    accessibilityState={{ checked: props.textToSpeechEnabled }}
+                    accessibilityState={{ checked: prefs.textToSpeechEnabled }}
                     style={styles.toggleBox}
-                    onPress={() => props.onTextToSpeechChange(!props.textToSpeechEnabled)}
+                    onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
                   >
-                    <Text style={[styles.toggleText, !props.textToSpeechEnabled && styles.toggleTextOff]}>
-                      {props.textToSpeechEnabled ? 'ON' : 'OFF'}
+                    <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
+                      {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
                     </Text>
                   </Pressable>
                 </View>

@@ -16,8 +16,7 @@ import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import type { CellRect } from '../components/BoardCell';
 import { colors, type as typeTokens } from '../theme/tokens';
-import type { PreferredConnectionMode } from '../../session/sessionStore';
-import type { QuestionLibraryInfo } from '../../session/questionLibrary';
+import { useAppPreferences } from '../../session/AppPreferencesContext';
 
 const SCREEN_TOP_PADDING = 64;
 const SCREEN_SIDE_PADDING = 32;
@@ -63,29 +62,11 @@ interface MainMenuScreenProps {
   onNewGame: () => void;
   onJoinGame: (sourceRect?: CellRect) => void;
   onHistory?: (() => void) | undefined;
-  // Settings props — passed through so settings panel lives here
-  playerName?: string;
-  onNameChange?: (name: string) => void;
-  relayHost?: string;
-  onRelayHostChange?: (host: string) => void;
-  relayPort?: string;
-  onRelayPortChange?: (port: string) => void;
-  connectionMode?: PreferredConnectionMode | undefined;
-  onConnectionModeChange?: ((mode: PreferredConnectionMode) => void) | undefined;
-  onlinePlayEnabled?: boolean | undefined;
-  questionLibrary?: QuestionLibraryInfo | null | undefined;
-  questionImportStatus?: string | null | undefined;
-  onImportQuestions?: (() => void) | undefined;
-  /** Vibrate when buzzing opens. Default off. */
-  vibrationEnabled?: boolean | undefined;
-  onVibrationChange?: ((enabled: boolean) => void) | undefined;
-  /** Read clues aloud on this device when it hosts a game. */
-  textToSpeechEnabled?: boolean | undefined;
-  onTextToSpeechChange?: ((enabled: boolean) => void) | undefined;
 }
 
 export function MainMenuScreen(props: MainMenuScreenProps) {
   const { height } = useWindowDimensions();
+  const prefs = useAppPreferences();
   const rootRef = useRef<View>(null);
   const joinButtonRef = useRef<View>(null);
 
@@ -127,23 +108,23 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
 
   const insertChar = useCallback((char: string) => {
     if (activeField === 'playerName') {
-      props.onNameChange?.(`${props.playerName ?? ''}${char}`.slice(0, 15));
+      prefs.setPlayerName(`${prefs.playerName}${char}`.slice(0, 15));
     } else if (activeField === 'relayHost') {
-      props.onRelayHostChange?.(`${props.relayHost ?? ''}${char}`.slice(0, 64));
+      prefs.setRelayHost(`${prefs.relayHost}${char}`.slice(0, 64));
     } else if (activeField === 'relayPort') {
-      props.onRelayPortChange?.(`${props.relayPort ?? ''}${char}`.replace(/\D/g, '').slice(0, 5));
+      prefs.setRelayPort(`${prefs.relayPort}${char}`.replace(/\D/g, '').slice(0, 5));
     }
-  }, [activeField, props]);
+  }, [activeField, prefs]);
 
   const backspaceChar = useCallback(() => {
     if (activeField === 'playerName') {
-      props.onNameChange?.((props.playerName ?? '').slice(0, -1));
+      prefs.setPlayerName(prefs.playerName.slice(0, -1));
     } else if (activeField === 'relayHost') {
-      props.onRelayHostChange?.((props.relayHost ?? '').slice(0, -1));
+      prefs.setRelayHost(prefs.relayHost.slice(0, -1));
     } else if (activeField === 'relayPort') {
-      props.onRelayPortChange?.((props.relayPort ?? '').slice(0, -1));
+      prefs.setRelayPort(prefs.relayPort.slice(0, -1));
     }
-  }, [activeField, props]);
+  }, [activeField, prefs]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;
@@ -388,7 +369,7 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                     <Pressable
                       style={styles.input}
                       accessibilityRole="button"
-                      accessibilityLabel={`Player name ${props.playerName || 'empty'}`}
+                      accessibilityLabel={`Player name ${prefs.playerName || 'empty'}`}
                       onLayout={event => {
                         fieldLayoutRef.current.playerName = {
                           y: event.nativeEvent.layout.y,
@@ -398,56 +379,54 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                       onPress={() => openKeyboard('playerName')}
                     >
                       <Text
-                        style={[styles.inputText, !props.playerName && styles.inputPlaceholder]}
+                        style={[styles.inputText, !prefs.playerName && styles.inputPlaceholder]}
                         numberOfLines={1}
                         adjustsFontSizeToFit
                         minimumFontScale={0.6}
                       >
-                        {props.playerName || 'YOUR NAME'}
+                        {prefs.playerName || 'YOUR NAME'}
                       </Text>
                     </Pressable>
                   </View>
 
-                  {props.onImportQuestions && (
-                    <View style={styles.settingGroup}>
-                      <Text style={styles.label} numberOfLines={1}>QUESTION BANK</Text>
-                      <Pressable
-                        style={styles.input}
-                        accessibilityRole="button"
-                        accessibilityLabel="Load one or more question JSON files"
-                        onPress={props.onImportQuestions}
+                  <View style={styles.settingGroup}>
+                    <Text style={styles.label} numberOfLines={1}>QUESTION BANK</Text>
+                    <Pressable
+                      style={styles.input}
+                      accessibilityRole="button"
+                      accessibilityLabel="Load one or more question JSON files"
+                      onPress={prefs.importQuestions}
+                    >
+                      <Text
+                        style={styles.inputText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.55}
                       >
-                        <Text
-                          style={styles.inputText}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.55}
-                        >
-                          {props.questionLibrary ? 'UPLOAD & REPLACE' : 'LOAD JSON FILES'}
-                        </Text>
-                      </Pressable>
-                      <Text style={styles.questionStatus} numberOfLines={2}>
-                        {props.questionImportStatus ??
-                          (props.questionLibrary
-                            ? `${props.questionLibrary.gameCount.toLocaleString()} IMPORTED GAMES · ${props.questionLibrary.sourceName}`
-                            : 'BUILT-IN GAME 0 READY · NO FILE LOADED')}
+                        {prefs.questionLibrary ? 'UPLOAD & REPLACE' : 'LOAD JSON FILES'}
                       </Text>
-                    </View>
-                  )}
+                    </Pressable>
+                    <Text style={styles.questionStatus} numberOfLines={2}>
+                      {prefs.questionImportStatus ??
+                        (prefs.questionLibrary
+                          ? `${prefs.questionLibrary.gameCount.toLocaleString()} IMPORTED GAMES · ${prefs.questionLibrary.sourceName}`
+                          : 'BUILT-IN GAME 0 READY · NO FILE LOADED')}
+                    </Text>
+                  </View>
 
-                  {props.onlinePlayEnabled && props.connectionMode != null && props.onConnectionModeChange && (
+                  {prefs.onlinePlayEnabled && (
                     <View style={styles.settingGroup}>
                       <Text style={styles.label} numberOfLines={1}>BLUETOOTH</Text>
                       <Pressable
                         accessibilityRole="switch"
-                        accessibilityState={{ checked: props.connectionMode === 'bluetooth' }}
+                        accessibilityState={{ checked: prefs.connectionMode === 'bluetooth' }}
                         style={styles.toggleBox}
-                        onPress={() => props.onConnectionModeChange?.(
-                          props.connectionMode === 'bluetooth' ? 'online' : 'bluetooth',
+                        onPress={() => prefs.setConnectionMode(
+                          prefs.connectionMode === 'bluetooth' ? 'online' : 'bluetooth',
                         )}
                       >
-                        <Text style={[styles.toggleText, props.connectionMode === 'online' && styles.toggleTextOff]}>
-                          {props.connectionMode === 'bluetooth' ? 'ON' : 'OFF'}
+                        <Text style={[styles.toggleText, prefs.connectionMode === 'online' && styles.toggleTextOff]}>
+                          {prefs.connectionMode === 'bluetooth' ? 'ON' : 'OFF'}
                         </Text>
                       </Pressable>
                     </View>
@@ -460,12 +439,12 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                     <Text style={styles.label} numberOfLines={1}>VIBRATION</Text>
                     <Pressable
                       accessibilityRole="switch"
-                      accessibilityState={{ checked: !!props.vibrationEnabled }}
+                      accessibilityState={{ checked: prefs.vibrationEnabled }}
                       style={styles.toggleBox}
-                      onPress={() => props.onVibrationChange?.(!props.vibrationEnabled)}
+                      onPress={() => prefs.setVibrationEnabled(!prefs.vibrationEnabled)}
                     >
-                      <Text style={[styles.toggleText, !props.vibrationEnabled && styles.toggleTextOff]}>
-                        {props.vibrationEnabled ? 'ON' : 'OFF'}
+                      <Text style={[styles.toggleText, !prefs.vibrationEnabled && styles.toggleTextOff]}>
+                        {prefs.vibrationEnabled ? 'ON' : 'OFF'}
                       </Text>
                     </Pressable>
                   </View>
@@ -474,17 +453,17 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                     <Text style={styles.label} numberOfLines={1}>TEXT TO SPEECH</Text>
                     <Pressable
                       accessibilityRole="switch"
-                      accessibilityState={{ checked: !!props.textToSpeechEnabled }}
+                      accessibilityState={{ checked: prefs.textToSpeechEnabled }}
                       style={styles.toggleBox}
-                      onPress={() => props.onTextToSpeechChange?.(!props.textToSpeechEnabled)}
+                      onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
                     >
-                      <Text style={[styles.toggleText, !props.textToSpeechEnabled && styles.toggleTextOff]}>
-                        {props.textToSpeechEnabled ? 'ON' : 'OFF'}
+                      <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
+                        {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
                       </Text>
                     </Pressable>
                   </View>
 
-                  {props.onlinePlayEnabled && (
+                  {prefs.onlinePlayEnabled && (
                     <>
                       <Pressable
                         style={styles.advancedToggle}
@@ -519,12 +498,12 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                               onPress={() => openKeyboard('relayHost')}
                             >
                               <Text
-                                style={[styles.inputText, !props.relayHost && styles.inputPlaceholder]}
+                                style={[styles.inputText, !prefs.relayHost && styles.inputPlaceholder]}
                                 numberOfLines={1}
                                 adjustsFontSizeToFit
                                 minimumFontScale={0.5}
                               >
-                                {props.relayHost || 'LOCALHOST'}
+                                {prefs.relayHost || 'LOCALHOST'}
                               </Text>
                             </Pressable>
                           </View>
@@ -542,8 +521,8 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                               }}
                               onPress={() => openKeyboard('relayPort')}
                             >
-                              <Text style={[styles.inputText, !props.relayPort && styles.inputPlaceholder]}>
-                                {props.relayPort || '8787'}
+                              <Text style={[styles.inputText, !prefs.relayPort && styles.inputPlaceholder]}>
+                                {prefs.relayPort || '8787'}
                               </Text>
                             </Pressable>
                           </View>
