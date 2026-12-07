@@ -847,4 +847,55 @@ describe('SessionController', () => {
     expect(gameSnapshotsWithoutTransport).toEqual([]);
     unsubscribe();
   });
+  it('applies liveness and screen-ready signals, ignoring ones from another authority', async () => {
+    const { controller } = makeController();
+    controller.connect('create', { mode: 'bluetooth', playerName: 'Alice', relayHost: 'localhost', relayPort: '8787' });
+    await flushMicrotasks();
+    const p = providers[0]!;
+
+    // Before any session exists, every signal applies.
+    p.emitControl({ type: 'guest-liveness', state: 'missed' });
+    expect(controller.getState().peerConnectionStatus).toBe('remote-disconnected');
+    p.emitControl({ type: 'client-screen-ready' });
+    expect(controller.getState().peerConnectionStatus).toBe('connected');
+    p.emitControl({ type: 'self-liveness', state: 'missed' });
+    expect(controller.getState().peerConnectionStatus).toBe('local-disconnected');
+
+    p.emitControl({ type: 'room-created', roomCode: 247, roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
+    p.emitControl({ type: 'game-started', serverPeerId: 'server', board: null, roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
+    p.emitControl({ type: 'self-liveness', state: 'connected', roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
+    expect(controller.getState().peerConnectionStatus).toBe('connected');
+
+    // A signal from a different room no longer applies once the session exists.
+    p.emitControl({ type: 'guest-liveness', state: 'missed', roomId: 'room-other', epoch: 1, leaderId: 'leader-x' });
+    expect(controller.getState().peerConnectionStatus).toBe('connected');
+    p.emitControl({ type: 'guest-liveness', state: 'missed', roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
+    expect(controller.getState().peerConnectionStatus).toBe('remote-disconnected');
+  });
+
+  it('applies host liveness on a rejoin transport against the rejoining session', async () => {
+    const { controller } = makeController();
+    const savedSession: SavedSession = {
+      mode: 'online',
+      roomCode: 247,
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      roomId: 'room-1',
+      epoch: 2,
+      leaderId: 'leader-a',
+      isHost: false,
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    };
+    controller.reconnect(savedSession);
+    await flushMicrotasks();
+    const p = providers[0]!;
+
+    p.emitControl({ type: 'host-liveness', state: 'missed', roomId: 'room-other', epoch: 2, leaderId: 'leader-x' });
+    expect(controller.getState().peerConnectionStatus).toBe('connected');
+    p.emitControl({ type: 'host-liveness', state: 'missed', roomId: 'room-1', epoch: 2, leaderId: 'leader-a' });
+    expect(controller.getState().peerConnectionStatus).toBe('remote-disconnected');
+  });
 });

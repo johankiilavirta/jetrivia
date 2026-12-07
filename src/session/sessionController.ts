@@ -22,10 +22,12 @@ import {
   isStaleAuthorityForSession,
   messageMatchesSessionAuthority,
   pickAuthority,
+  type SessionAuthority,
 } from './sessionAuthority';
 import {
   canAutoRejoinAfterPeerDisconnect,
   isLocalSessionMode,
+  type SessionControlMessage,
   type SessionProvider,
 } from './sessionProvider';
 import type { SavedSession, SavedSnapshot } from './sessionStore';
@@ -45,6 +47,11 @@ import type {
 
 export type { SessionPersistenceStore } from './matchRecorder';
 export type { SessionControllerEvent } from './sessionTypes';
+
+/** The session a guest holds after (re)joining a room under `authority`. */
+function rejoinedSession(session: SavedSession, authority: SessionAuthority | null): SavedSession {
+  return { ...session, ...(authority ?? {}), isHost: false };
+}
 
 interface ReconnectControl {
   cancelled: boolean;
@@ -170,8 +177,7 @@ export class SessionController {
   }
 
   cancelJoinAttempt(): void {
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
+    this.supersedeAttempts();
     if (this.screen.type === 'join') {
       this.transport?.stop();
       this.transport = null;
@@ -205,13 +211,8 @@ export class SessionController {
   }
 
   disconnect(): void {
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
-    this.transport?.stop();
-    this.transport = null;
-    this.myPeerId = null;
-    this.lobbyPlayers = [];
-    this.lobbyError = null;
+    this.supersedeAttempts();
+    this.dropTransport();
     this.localRecovery = 'none';
     this.peerConnectionStatus = 'connected';
     this.emitState();
@@ -221,13 +222,8 @@ export class SessionController {
    *  reconnect). The snapshot survives — that's what RESUME GAME is for. */
   leave(): void {
     this.cancelReconnect();
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
-    this.transport?.stop();
-    this.transport = null;
-    this.myPeerId = null;
-    this.lobbyPlayers = [];
-    this.lobbyError = null;
+    this.supersedeAttempts();
+    this.dropTransport();
     this.localRecovery = 'none';
     this.peerConnectionStatus = 'connected';
     this.session = null;
@@ -290,8 +286,7 @@ export class SessionController {
   /** Development shortcut (EXPO_PUBLIC_ROOM); the flow lives in devRoom.ts. */
   connectDevRoom(options: SessionDevRoomOptions): void {
     if (this.disposed) return;
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
+    this.supersedeAttempts();
     this.cancelReconnect();
 
     const transport = this.deps.createProvider(
@@ -438,8 +433,7 @@ export class SessionController {
 
   reconnect(session: SavedSession, options: SessionReconnectOptions = {}): void {
     if (this.disposed) return;
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
+    this.supersedeAttempts();
     this.cancelReconnect();
     if (options.textToSpeechEnabled !== undefined) {
       this.lastTtsEnabled = options.textToSpeechEnabled;
@@ -459,11 +453,7 @@ export class SessionController {
       !session.isHost &&
       this.screen.type === 'game';
 
-    this.transport?.stop();
-    this.transport = null;
-    this.myPeerId = null;
-    this.lobbyPlayers = [];
-    this.lobbyError = null;
+    this.dropTransport();
     this.peerConnectionStatus = keepGameMounted ? 'remote-disconnected' : 'connected';
     this.localRecovery = keepGameMounted ? 'reconnecting' : 'none';
 
@@ -604,19 +594,8 @@ export class SessionController {
 
       transport.onControlMessage((msg) => {
         if (this.disposed || this.transport !== transport) return;
+        if (this.applyConnectionSignal(msg, this.session ?? session)) return;
         switch (msg.type) {
-          case 'host-liveness':
-            if (messageMatchesSessionAuthority(msg, this.session ?? session)) {
-              this.peerConnectionStatus = isMissedLiveness(msg) ? 'remote-disconnected' : 'connected';
-              this.emitState();
-            }
-            break;
-          case 'self-liveness':
-            if (messageMatchesSessionAuthority(msg, this.session ?? session)) {
-              this.peerConnectionStatus = isMissedLiveness(msg) ? 'local-disconnected' : 'connected';
-              this.emitState();
-            }
-            break;
           case 'player-kicked':
             finishReconnect();
             this.emit({ type: 'leave-requested' });
@@ -636,11 +615,7 @@ export class SessionController {
             if (ctl.timer != null) clearTimeout(ctl.timer);
             clearWelcomeTimeout();
 
-            const joinedSession: SavedSession = {
-              ...session,
-              ...(incomingAuthority ?? {}),
-              isHost: false,
-            };
+            const joinedSession = rejoinedSession(session, incomingAuthority);
             const gameScreen: Extract<SessionScreen, { type: 'game' }> = {
               type: 'game',
               serverPeerId: msg.serverPeerId as string,
@@ -664,10 +639,7 @@ export class SessionController {
                 finishReconnect();
                 this.localRecovery = 'none';
                 this.peerConnectionStatus = 'connected';
-                this.session = joinedSession;
-                if (this.matchRecorder.isPersistenceStarted()) {
-                  void this.deps.persistence.saveSession(joinedSession);
-                }
+                this.adoptSession(joinedSession);
               }
               this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
               if (firstUpdate) {
@@ -705,15 +677,7 @@ export class SessionController {
             finishReconnect();
             this.localRecovery = 'none';
             this.peerConnectionStatus = 'connected';
-            const joinedSession: SavedSession = {
-              ...session,
-              ...(incomingAuthority ?? {}),
-              isHost: false,
-            };
-            this.session = joinedSession;
-            if (this.matchRecorder.isPersistenceStarted()) {
-              void this.deps.persistence.saveSession(joinedSession);
-            }
+            this.adoptSession(rejoinedSession(session, incomingAuthority));
             this.lobbyPlayers = msg.players as SessionLobbyPlayer[];
             this.screen = { type: 'lobby', roomCode: session.roomCode, isHost: false };
             this.emitState();
@@ -758,13 +722,8 @@ export class SessionController {
       isLocalSessionMode(mode) &&
       this.screen.type === 'game';
 
-    this.connectGeneration += 1;
-    this.clearConnectTimeout();
-    this.transport?.stop();
-    this.transport = null;
-    this.myPeerId = null;
-    this.lobbyPlayers = [];
-    this.lobbyError = null;
+    this.supersedeAttempts();
+    this.dropTransport();
     this.localRecovery = keepGameMounted ? 'promoting' : 'none';
     this.peerConnectionStatus = keepGameMounted ? 'remote-disconnected' : 'connected';
 
@@ -821,9 +780,24 @@ export class SessionController {
       return true;
     };
 
+    const actionKind = action === 'create' ? 'create' : 'join';
+    /** A failed join reports on the join screen; a failed create in the lobby. */
+    const recordFailure = (message: string): void => {
+      if (actionKind === 'join') {
+        this.joinSearching = false;
+        this.joinError = message;
+      } else {
+        this.lobbyError = message;
+      }
+    };
+    const notifyFailure = (message: string): void => {
+      this.emitState();
+      this.emit({ type: 'connect-failed', action: actionKind, message });
+    };
+
     transport.onError((err) => {
       if (isCancelled()) return;
-      this.deps.onWarn?.(`Session ${action === 'create' ? 'create' : 'join'} failed in ${mode} mode: ${err}`);
+      this.deps.onWarn?.(`Session ${actionKind} failed in ${mode} mode: ${err}`);
       if (abandonKeptMountedRecovery(err)) return;
       if (this.screen.type === 'lobby' && !this.screen.isHost) {
         this.emit({ type: 'leave-requested' });
@@ -833,14 +807,8 @@ export class SessionController {
         this.handleSocketLost();
         return;
       }
-      if (action !== 'create') {
-        this.joinSearching = false;
-        this.joinError = err;
-      } else {
-        this.lobbyError = err;
-      }
-      this.emitState();
-      this.emit({ type: 'connect-failed', action: action === 'create' ? 'create' : 'join', message: err });
+      recordFailure(err);
+      notifyFailure(err);
     });
 
     transport.onPeerDisconnected(() => {
@@ -862,17 +830,11 @@ export class SessionController {
       if (this.connectTimeout === timeout) this.connectTimeout = null;
       if (isCancelled() || roomSettled) return;
       const err = this.deps.connectionTimeoutMessage(mode);
-      this.deps.onWarn?.(`Session ${action === 'create' ? 'create' : 'join'} timed out in ${mode} mode`);
+      this.deps.onWarn?.(`Session ${actionKind} timed out in ${mode} mode`);
       if (abandonKeptMountedRecovery(err)) return;
-      if (action !== 'create') {
-        this.joinSearching = false;
-        this.joinError = err;
-      } else {
-        this.lobbyError = err;
-      }
+      recordFailure(err);
       transport.stop();
-      this.emitState();
-      this.emit({ type: 'connect-failed', action: action === 'create' ? 'create' : 'join', message: err });
+      notifyFailure(err);
     }, options.timeoutMs ?? this.timings.connectionTimeoutMs);
     this.connectTimeout = timeout;
 
@@ -895,26 +857,8 @@ export class SessionController {
 
     transport.onControlMessage((msg) => {
       if (isCancelled()) return;
+      if (this.applyConnectionSignal(msg, this.session)) return;
       switch (msg.type) {
-        case 'host-liveness':
-        case 'guest-liveness':
-          if (!this.session || messageMatchesSessionAuthority(msg, this.session)) {
-            this.peerConnectionStatus = isMissedLiveness(msg) ? 'remote-disconnected' : 'connected';
-            this.emitState();
-          }
-          break;
-        case 'self-liveness':
-          if (!this.session || messageMatchesSessionAuthority(msg, this.session)) {
-            this.peerConnectionStatus = isMissedLiveness(msg) ? 'local-disconnected' : 'connected';
-            this.emitState();
-          }
-          break;
-        case 'client-screen-ready':
-          if (!this.session || messageMatchesSessionAuthority(msg, this.session)) {
-            this.peerConnectionStatus = 'connected';
-            this.emitState();
-          }
-          break;
         case 'player-kicked':
           roomSettled = true;
           clearAttemptTimeout();
@@ -1019,11 +963,7 @@ export class SessionController {
             incomingAuthority.epoch <= current.epoch
           ) break;
           roomAuthority = incomingAuthority;
-          const committedSession: SavedSession = { ...current, ...incomingAuthority };
-          this.session = committedSession;
-          if (this.deps.persistence.enabled && this.matchRecorder.isPersistenceStarted()) {
-            void this.deps.persistence.saveSession(committedSession);
-          }
+          this.adoptSession({ ...current, ...incomingAuthority });
           this.emitState();
           break;
         }
@@ -1060,12 +1000,7 @@ export class SessionController {
             this.emit({ type: 'leave-requested' });
             return;
           }
-          if (action !== 'create') {
-            this.joinSearching = false;
-            this.joinError = msg.message as string;
-          } else {
-            this.lobbyError = msg.message as string;
-          }
+          recordFailure(msg.message as string);
           this.emitState();
           break;
       }
@@ -1092,14 +1027,8 @@ export class SessionController {
       if (isCancelled()) return;
       const message = error instanceof Error ? error.message : 'Could not start session';
       if (abandonKeptMountedRecovery(message)) return;
-      if (action === 'create') {
-        this.lobbyError = message;
-      } else {
-        this.joinSearching = false;
-        this.joinError = message;
-      }
-      this.emitState();
-      this.emit({ type: 'connect-failed', action: action === 'create' ? 'create' : 'join', message });
+      recordFailure(message);
+      notifyFailure(message);
     });
   }
 
@@ -1162,6 +1091,57 @@ export class SessionController {
         keepGameMounted: true,
       });
     });
+  }
+
+  /** Invalidate every in-flight create/join attempt and its timeout. */
+  private supersedeAttempts(): void {
+    this.connectGeneration += 1;
+    this.clearConnectTimeout();
+  }
+
+  /** Stop the current transport and forget what it told us about the room. */
+  private dropTransport(): void {
+    this.transport?.stop();
+    this.transport = null;
+    this.myPeerId = null;
+    this.lobbyPlayers = [];
+    this.lobbyError = null;
+  }
+
+  /** Make `session` the live one, saving it once this match is persisted. */
+  private adoptSession(session: SavedSession): void {
+    this.session = session;
+    if (this.matchRecorder.isPersistenceStarted()) {
+      void this.deps.persistence.saveSession(session);
+    }
+  }
+
+  /**
+   * Liveness and screen-ready signals from the provider. Applies one when it
+   * matches `session`'s authority (or no session exists yet). Returns false
+   * for every other message type, so callers can handle those.
+   */
+  private applyConnectionSignal(msg: SessionControlMessage, session: SavedSession | null): boolean {
+    let status: PeerConnectionStatus;
+    switch (msg.type) {
+      case 'host-liveness':
+      case 'guest-liveness':
+        status = isMissedLiveness(msg) ? 'remote-disconnected' : 'connected';
+        break;
+      case 'self-liveness':
+        status = isMissedLiveness(msg) ? 'local-disconnected' : 'connected';
+        break;
+      case 'client-screen-ready':
+        status = 'connected';
+        break;
+      default:
+        return false;
+    }
+    if (!session || messageMatchesSessionAuthority(msg, session)) {
+      this.peerConnectionStatus = status;
+      this.emitState();
+    }
+    return true;
   }
 
   private clearConnectTimeout(): void {
