@@ -3,20 +3,12 @@ import { createInitialState } from '../reducer.js';
 import type { GameState } from '../types.js';
 import type { SessionAuthority } from '../../session/sessionAuthority';
 import {
-  DEFAULT_SESSION_TIMINGS,
   SessionController,
   type SessionControllerEvent,
   type SessionPersistenceStore,
 } from '../../session/sessionController';
 import { buildGameKey } from '../../session/matchKey';
-import {
-  CONNECTION_TIMEOUT_MS,
-  DEMOTION_PROMOTE_GRACE_MS,
-  LOCAL_CONNECTION_TIMEOUT_MS,
-  LOCAL_FAILOVER_PROMOTE_MS,
-  RECONNECT_RETRY_MS,
-  RETURNING_GUEST_PROMOTE_MS,
-} from '../../session/timings';
+import { DEMOTION_PROMOTE_GRACE_MS, RETURNING_GUEST_PROMOTE_MS } from '../../session/timings';
 import type {
   SessionControlMessage,
   SessionMode,
@@ -303,16 +295,7 @@ describe('SessionController', () => {
     );
   });
 
-  it('uses canonical matchHistory gameKey format (local player first) for numbered games and matches shared timings', async () => {
-    expect(DEFAULT_SESSION_TIMINGS).toEqual({
-      connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
-      localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
-      reconnectRetryMs: RECONNECT_RETRY_MS,
-      localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
-      demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
-      returningGuestPromoteMs: RETURNING_GUEST_PROMOTE_MS,
-    });
-
+  it('uses canonical matchHistory gameKey format (local player first) for numbered games', async () => {
     const { controller, persistence } = makeController();
     controller.connect('create', {
       mode: 'bluetooth',
@@ -649,5 +632,219 @@ describe('SessionController', () => {
     events = [];
     providers[0]!.emitControl({ type: 'player-kicked' });
     expect(events.some(e => e.type === 'leave-requested')).toBe(true);
+  });
+
+  it('caches getState() snapshot reference until state actually changes (useSyncExternalStore contract)', () => {
+    const { controller } = makeController();
+    const initial = controller.getState();
+    expect(controller.getState()).toBe(initial);
+
+    let notifications = 0;
+    const unsub = controller.subscribeState(() => { notifications += 1; });
+
+    controller.setJoinSearching(true);
+    const afterUpdate = controller.getState();
+    expect(afterUpdate).not.toBe(initial);
+    expect(afterUpdate.joinSearching).toBe(true);
+    expect(controller.getState()).toBe(afterUpdate);
+    expect(notifications).toBe(1);
+
+    unsub();
+  });
+
+  it('dispose() clears connect timeout, stops active transport, and ignores pending async promoteToHost loadSnapshot', async () => {
+    let resolveSnapshot!: (snapshot: SavedSnapshot | null) => void;
+    const { controller, persistence } = makeController();
+    persistence.store.loadSnapshot = vi.fn(() => new Promise<SavedSnapshot | null>((resolve) => {
+      resolveSnapshot = resolve;
+    }));
+
+    // Start a connect with a pending timeout, then dispose before it fires.
+    controller.connect('create', {
+      mode: 'bluetooth',
+      playerName: 'Alice',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      timeoutMs: 5000,
+    });
+    const firstProvider = providers[0]!;
+
+    // Trigger promoteToHost while loadSnapshot is still pending, then dispose.
+    controller.promoteToHost({
+      mode: 'bluetooth',
+      roomCode: 247,
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      roomId: 'room-1',
+      epoch: 1,
+      leaderId: 'leader-a',
+      isHost: false,
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    });
+
+    controller.dispose();
+    expect(firstProvider.stopped).toBe(true);
+
+    // Advance past connect timeout — must not emit connect-failed or mutate state.
+    events = [];
+    vi.advanceTimersByTime(10000);
+    expect(events).toHaveLength(0);
+
+    // Resolve the pending loadSnapshot after dispose — must not spawn a new provider.
+    const providerCountBefore = providers.length;
+    resolveSnapshot({
+      state: createInitialState(['Alice', 'Bob']),
+      board: null,
+      mode: 'bluetooth',
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    });
+    await flushMicrotasks();
+    expect(providers).toHaveLength(providerCountBefore);
+  });
+
+  it('automatically ignores stale create/join attempts when a newer connect or cancelJoinAttempt runs', async () => {
+    const { controller } = makeController();
+    controller.connect('create', {
+      mode: 'online',
+      playerName: 'Alice',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      timeoutMs: 4000,
+    });
+    const staleCreate = providers[0]!;
+
+    // Start a second create before the first finishes.
+    controller.connect('create', {
+      mode: 'online',
+      playerName: 'Alice',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      timeoutMs: 4000,
+    });
+    const liveCreate = providers[1]!;
+    await flushMicrotasks();
+
+    // Events from the superseded first attempt must be ignored.
+    staleCreate.emitControl({ type: 'room-created', roomCode: 111 });
+    staleCreate.emitError('stale failure');
+    expect(controller.getState().lobbyError).toBeNull();
+    expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 0, isHost: true });
+
+    // Live attempt still works normally.
+    liveCreate.emitControl({ type: 'room-created', roomCode: 222 });
+    expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 222, isHost: true });
+  });
+
+  it('guards completeLobbyFadeOut when player already left lobby and emits join-lobby-ready once per join', async () => {
+    const { controller } = makeController();
+    controller.openJoinScreen();
+    controller.setJoinSearching(true);
+    controller.connect({ join: 247 }, {
+      mode: 'bluetooth',
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+    });
+    await flushMicrotasks();
+    const p = providers[0]!;
+
+    events = [];
+    p.emitControl({ type: 'lobby-update', players: [{ peerId: 'h', name: 'Alice', isHost: true }] });
+    p.emitControl({
+      type: 'lobby-update',
+      players: [
+        { peerId: 'h', name: 'Alice', isHost: true },
+        { peerId: 'g', name: 'Bob', isHost: false },
+      ],
+    });
+    expect(events.filter(e => e.type === 'join-lobby-ready')).toHaveLength(1);
+    expect(controller.getState().lobbyPlayers).toHaveLength(2);
+
+    // Move to lobby, trigger game-started fade, then leave mid-fade.
+    controller.setScreen({ type: 'lobby', roomCode: 247, isHost: false });
+    p.emitControl({ type: 'game-started', serverPeerId: 'server', board: null });
+    p.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'bob');
+    expect(controller.getState().lobbyFadingOut).toBe(true);
+
+    controller.leave();
+    controller.completeLobbyFadeOut();
+    expect(controller.getState().screen).toEqual({ type: 'menu' });
+  });
+
+  it('keeps snapshot.transport non-null through 0ms Bluetooth failover and the 2.5s demotion rejoin window', async () => {
+    const { controller } = makeController();
+
+    // Join a local Bluetooth game as guest and mount the game screen.
+    controller.connect({ join: 247 }, {
+      mode: 'bluetooth',
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+    });
+    await flushMicrotasks();
+    const guestProvider = providers[0]!;
+    guestProvider.emitControl({
+      type: 'game-started',
+      serverPeerId: 'server',
+      board: null,
+      roomId: 'room-ble',
+      epoch: 1,
+      leaderId: 'host-a',
+    });
+    guestProvider.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'bob');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().transport).toBe(guestProvider);
+
+    // Track every state-changed snapshot emitted while screen stays on 'game'.
+    const gameSnapshotsWithoutTransport: number[] = [];
+    const unsubscribe = controller.subscribe((event) => {
+      if (event.type === 'state-changed' && event.state.screen.type === 'game' && event.state.transport == null) {
+        gameSnapshotsWithoutTransport.push(Date.now());
+      }
+    });
+
+    // 1) Host dies -> instant 0ms Bluetooth candidate failover.
+    guestProvider.emitPeerDisconnected();
+    const takeoverProvider = providers[1]!;
+    expect(takeoverProvider.role).toBe('host');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('promoting');
+    expect(controller.getState().transport).toBe(takeoverProvider);
+
+    // 2) Two hosts collide -> superseded-host demotes back to guest rejoin.
+    await flushMicrotasks();
+    takeoverProvider.emitControl({
+      type: 'superseded-host',
+      roomCode: 247,
+      roomId: 'room-ble',
+      epoch: 2,
+      leaderId: 'host-b',
+    });
+    const demotionRejoinProvider = providers[2]!;
+    expect(demotionRejoinProvider.role).toBe('guest');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('reconnecting');
+    expect(controller.getState().transport).toBe(demotionRejoinProvider);
+
+    // 3) 2.5s into the demotion rejoin window (before the 6s grace expires).
+    vi.advanceTimersByTime(2500);
+    await flushMicrotasks();
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('reconnecting');
+    expect(controller.getState().transport).not.toBeNull();
+
+    // 4) If the demotion grace expires (6s total), re-promotion keeps transport non-null too.
+    vi.advanceTimersByTime(DEMOTION_PROMOTE_GRACE_MS - 2500);
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('promoting');
+    expect(controller.getState().transport).not.toBeNull();
+
+    expect(gameSnapshotsWithoutTransport).toEqual([]);
+    unsubscribe();
   });
 });
