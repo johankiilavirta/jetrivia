@@ -22,8 +22,7 @@ import type { ActiveClue } from '../../engine/types';
 import type { CellRect } from '../components/BoardCell';
 import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
-import { AnswerKeyboard } from '../components/AnswerKeyboard';
-import { NumberKeyboard } from '../components/NumberKeyboard';
+import { ClueAnswerSheet, LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/ClueAnswerSheet';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 import {
@@ -51,19 +50,6 @@ const LOCK_VELOCITY = 0.5;
 
 /** How long the CORRECT/WRONG verdict color holds before committing. */
 const VERDICT_HOLD_MS = 500;
-
-/** Distance from the answer sheet's top lip down to the activation-lights
- *  strip while the sheet is up — the strip lands right under the typed
- *  answer, underlining it as the time drains. */
-const LIGHTS_SHEET_OFFSET = 50;
-
-/** Rounded top corners on the answer sheet — the same slid-up-from-below
- *  treatment as the judgement tray's tab. */
-const SHEET_RADIUS = 18;
-
-/** The sheet shares the clue card's and score bugs' 2% side insets, so
- *  every broad surface in the game sits on the same horizontal rails. */
-const SHEET_WIDTH_PCT = 0.96;
 
 /** Minimum sheet height as a fraction of the screen; the keys stretch to
  *  fill it, and on short screens the content's own minimum wins instead. */
@@ -187,9 +173,6 @@ export function ClueScreen({
   caretColor,
 }: ClueScreenProps) {
   const isFinalRound = clue.id === -1;
-  // Wagers stay numeric. Regular answer entry can switch between the two
-  // decks without closing the sheet or disturbing the typed answer.
-  const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
   const { width, height } = useWindowDimensions();
   const pan = useRef(new Animated.Value(0)).current;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
@@ -197,10 +180,6 @@ export function ClueScreen({
   const skipDrag = useRef(new Animated.Value(0)).current;
   const skipDistanceRef = useRef(0);
   const verticalGestureRef = useRef<VerticalClueGesture>(null);
-
-  useEffect(() => {
-    setActiveKeyboardType(keyboardType);
-  }, [clue.id, keyboardType]);
 
   const presentedClue = useMemo(
     () => splitPresenterClueText(sanitizeText(clue.text)),
@@ -463,21 +442,6 @@ export function ClueScreen({
     extrapolate: 'clamp',
   });
 
-  // Hard on/off caret blink next to the typed answer, broadcast style.
-  const caretBlink = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (!kbMounted) return;
-    caretBlink.setValue(1);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(caretBlink, { toValue: 0, duration: 40, delay: 520, useNativeDriver: true }),
-        Animated.timing(caretBlink, { toValue: 1, duration: 40, delay: 520, useNativeDriver: true }),
-      ]),
-    );
-    requestAnimationFrame(() => loop.start());
-    return () => loop.stop();
-  }, [kbMounted, caretBlink]);
-
   // Swiping judges the answer on the stand, only once the reveal is up.
   const judgeActive = !!onJudge && !!canJudge;
 
@@ -666,8 +630,6 @@ export function ClueScreen({
     onPass,
     onUnlockAnswer,
     setDismissed,
-    maxInputValue,
-    keyboardType,
   });
   stateRef.current = {
     canBuzz,
@@ -683,31 +645,7 @@ export function ClueScreen({
     onPass,
     onUnlockAnswer,
     setDismissed,
-    maxInputValue,
-    keyboardType,
   };
-
-  // Stable key callbacks (same latest-ref pattern as the keydown handler),
-  // so the memoized AnswerKeyboard's 30 keys never re-render while typing.
-  const insertChar = useCallback((ch: string) => {
-    const s = stateRef.current;
-    let next = (s.answer ?? '') + ch;
-    // For number fields: strip leading zeros and clamp to max value.
-    if (s.keyboardType === 'number') {
-      next = next.replace(/^0+/, '');
-      if (s.maxInputValue != null && next.length > 0) {
-        const n = parseInt(next, 10);
-        if (Number.isFinite(n) && n > s.maxInputValue) {
-          next = String(Math.max(0, s.maxInputValue));
-        }
-      }
-    }
-    s.onAnswerChange?.(next);
-  }, []);
-  const backspaceChar = useCallback(() => {
-    const s = stateRef.current;
-    s.onAnswerChange?.((s.answer ?? '').slice(0, -1));
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;
@@ -986,82 +924,28 @@ export function ClueScreen({
           the rest. The noop Pressable keeps taps between keys from falling
           through. Swiping the whole sheet down locks the answer in. */}
       {onAnswerChange && kbMounted && (
-        <Animated.View
-          pointerEvents="box-none"
-          style={[
-            styles.sheetWrap,
-            { bottom: -keyboardBottomInset },
-            {
-              opacity:
-                measuredPanelHeight == null
-                  ? 0
-                  : sheetOpacity,
-            },
-            { transform: [{ translateY: Animated.add(panelRise, kbDrag) }] },
-          ]}
-        >
-          <View
-            style={[
-              styles.sheet,
-              isFinalRound && styles.sheetFinal,
-              { minHeight: minSheetHeight },
-            ]}
-            onLayout={handleSheetLayout}
-          >
-            <Pressable onPress={() => {}} style={styles.sheetInner}>
-              <Animated.View style={[styles.answerZone, { opacity: Animated.multiply(answerOpacity, dragFade) }]}>
-                {caretPosition === 'start' && (
-                  <Animated.View
-                    style={[
-                      styles.caret,
-                      caretColor ? { backgroundColor: caretColor } : undefined,
-                      { opacity: caretBlink },
-                    ]}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.answerLine,
-                    !answer && styles.answerPlaceholder,
-                  ]}
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                >
-                  {answer ? `${inputPrefix}${answer}` : placeholder}
-                </Text>
-                {caretPosition === 'end' && (
-                  <Animated.View
-                    style={[
-                      styles.caret,
-                      caretColor ? { backgroundColor: caretColor } : undefined,
-                      { opacity: caretBlink },
-                    ]}
-                  />
-                )}
-              </Animated.View>
-              <View style={styles.keyDeck}>
-                <View style={styles.keyDeckInner}>
-                  {activeKeyboardType === 'number' ? (
-                    <NumberKeyboard
-                      onInsert={insertChar}
-                      onBackspace={backspaceChar}
-                      final={isFinalRound}
-                      {...(keyboardType === 'text' ? { onLetters: () => setActiveKeyboardType('text') } : {})}
-                      {...(onMaxWager ? { onMaxWager } : {})}
-                    />
-                  ) : (
-                    <AnswerKeyboard
-                      onInsert={insertChar}
-                      onBackspace={backspaceChar}
-                      onNumbers={() => setActiveKeyboardType('number')}
-                      final={isFinalRound}
-                    />
-                  )}
-                </View>
-              </View>
-            </Pressable>
-          </View>
-        </Animated.View>
+        <ClueAnswerSheet
+          clueId={clue.id}
+          answer={answer ?? ''}
+          onAnswerChange={onAnswerChange}
+          keyboardType={keyboardType}
+          inputPrefix={inputPrefix}
+          placeholder={placeholder}
+          caretColor={caretColor}
+          caretPosition={caretPosition}
+          maxInputValue={maxInputValue}
+          onMaxWager={onMaxWager}
+          isFinalRound={isFinalRound}
+          measuredPanelHeight={measuredPanelHeight}
+          minSheetHeight={minSheetHeight}
+          keyboardBottomInset={keyboardBottomInset}
+          sheetOpacity={sheetOpacity}
+          panelRise={panelRise}
+          kbDrag={kbDrag}
+          answerOpacity={answerOpacity}
+          dragFade={dragFade}
+          onSheetLayout={handleSheetLayout}
+        />
       )}
 
       {/* The activation lights live in their own layer, above the sheet,
@@ -1144,9 +1028,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: colors.categoryText,
     transform: [{ scaleX: 0.85 }],
-  },
-  answerPlaceholder: {
-    color: 'rgba(255,255,255,0.35)',
   },
   value: {
     fontFamily: typeTokens.board,
@@ -1261,73 +1142,6 @@ const styles = StyleSheet.create({
     left: 4,
     top: 15.25,
     transform: [{ rotate: '45deg' }],
-  },
-  // Full-width carrier for the slide animation; the sheet centers inside
-  // it and touches beside the sheet fall through.
-  sheetWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-  },
-  // One surface in the judgement tray's recessed blue — the slid-up-from-
-  // below layer of the design language. Sits on the card's horizontal
-  // rails, at least SHEET_MIN_HEIGHT_PCT of the screen tall (set inline),
-  // growing if the keys need more room.
-  sheet: {
-    width: `${SHEET_WIDTH_PCT * 100}%`,
-    backgroundColor: colors.cellRecessed,
-    borderTopLeftRadius: SHEET_RADIUS,
-    borderTopRightRadius: SHEET_RADIUS,
-    overflow: 'hidden',
-  },
-  // Final Wager: the sheet trades its recessed navy for the round's
-  // recessed charcoal, matching the score bugs and judging tabs.
-  sheetFinal: {
-    backgroundColor: colors.cellFinalRecessed,
-  },
-  sheetInner: {
-    flex: 1,
-  },
-  // The typed answer sits at the top of the sheet; the lights strip rides
-  // up to underline it (the bottom padding is that strip's landing band).
-  answerZone: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingTop: 8,
-    paddingBottom: LIGHTS_SHEET_OFFSET - 30,
-    paddingHorizontal: 24,
-  },
-  answerLine: {
-    flexShrink: 1,
-    fontFamily: typeTokens.ui500,
-    fontSize: 24,
-    letterSpacing: 1.5,
-    color: colors.categoryText,
-  },
-  // Gold caret — the score widget's value color, blinking where the next
-  // character lands.
-  caret: {
-    width: 3,
-    height: 26,
-    borderRadius: 1.5,
-    backgroundColor: colors.gold,
-  },
-  // The deck takes all the height left under the answer; the keyboard's
-  // rows stretch to share it, so a taller sheet means bigger keys.
-  keyDeck: {
-    flex: 1,
-    alignItems: 'center',
-    paddingBottom: 12,
-    paddingHorizontal: 12,
-  },
-  keyDeckInner: {
-    flex: 1,
-    width: '100%',
-    maxWidth: 880,
   },
   lightsLayer: {
     position: 'absolute',
