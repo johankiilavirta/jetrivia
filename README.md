@@ -18,19 +18,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/gameplay.webp" width="100%" alt="Two phones pair with room code 247, reveal the categories, then both players buzz in on a Physics clue">
+  <img src="docs/media/demo.webp" width="100%" alt="Two phones pair with a room code, swipe up to start, buzz in and answer a clue; then both players wager and answer Final Wager and see the game-over stats">
 </p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/final-wager.webp" alt="Both players wager, answer the Final clue, and the host judges the answers"></td>
-    <td width="50%"><img src="docs/media/game-over.png" alt="Game over screen with final scores, accuracy and a score-over-time chart"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Final Wager</b></td>
-    <td align="center"><b>Game over stats</b></td>
-  </tr>
-</table>
 
 ## What it does
 
