@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Alert,
   Easing,
   PanResponder,
   Pressable,
@@ -12,24 +11,19 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { relayUrls } from '../../session/relayUrl';
-import { DEFAULT_RELAY_HOST } from '../../session/relayDefaults';
 import { sanitizeText } from '../../engine/sanitizeText';
-import { loadGameInfo, loadGameIndex, type GameData, type GameInfo } from '../../data/gameLoader';
+import { loadGameIndex, type GameData } from '../../data/gameLoader';
 import { nextCompleteGameNumber } from '../../data/gameSelection';
 import type { SessionMode } from '../../session/sessionProvider';
 import { KeyboardSheet, useKeyboardSheet } from '../components/KeyboardSheet';
 import { NumberKeyboard } from '../components/NumberKeyboard';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { Board } from '../components/Board';
-import type { BoardDefinition } from '../../data/boardTypes';
 import { demoBoard } from '../fixtures/board';
+import { LobbySlotBug, type LobbyPlayer } from '../components/lobby/LobbySlotBug';
+import { useLobbyGameInfo } from '../components/lobby/useLobbyGameInfo';
 
-export interface LobbyPlayer {
-  peerId: string;
-  name: string;
-  isHost: boolean;
-}
+export type { LobbyPlayer };
 
 interface LobbyScreenProps {
   roomCode: number;
@@ -86,195 +80,6 @@ const START_COMMIT_VELOCITY = 0.5;
 // Individual field responders take precedence while their keyboards are open.
 const ENABLE_SETTINGS_VERTICAL_DISMISS = true;
 const EMPTY_BURNED: number[] = [];
-const LOBBY_VALUES = [200, 400, 600, 800, 1000] as const;
-
-// ─── Lobby player slot bug ─────────────────────────────────────────────────
-
-interface LobbySlotBugProps {
-  player: LobbyPlayer | null;
-  slotIndex: number;       // 0 = host slot, 1 = guest slot
-  localIsHost: boolean;    // true if the local user is the host
-  settingsOpen: boolean;
-  onSettings: () => void;
-  onKick: () => void;
-}
-
-function LobbySlotBug({ player, slotIndex, localIsHost, onSettings, onKick }: LobbySlotBugProps) {
-  const isHostSlot = slotIndex === 0;
-  const filled = player != null;
-  const canKick = !isHostSlot && localIsHost && filled;
-  const nameOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!filled) {
-      nameOpacity.setValue(0);
-      return;
-    }
-    // On the host's screen, the arriving guest fades into the existing host
-    // bug. The guest's own lobby uses the same instant name handoff as the
-    // rest of the join screen.
-    if (localIsHost && !isHostSlot) {
-      nameOpacity.setValue(0);
-      requestAnimationFrame(() => {
-        Animated.timing(nameOpacity, {
-          toValue: 1,
-          duration: 300,
-          easing: Easing.out(Easing.ease),
-          useNativeDriver: true,
-        }).start();
-      });
-    } else {
-      nameOpacity.setValue(1);
-    }
-  }, [filled, isHostSlot, localIsHost, nameOpacity, player?.peerId]);
-
-  const content = (
-    <>
-      {(isHostSlot || filled) && (
-        <Text style={[bugStyles.roleLabel, !isHostSlot && bugStyles.roleLabelHidden]} allowFontScaling={false}>
-          {isHostSlot ? 'HOST' : ''}
-        </Text>
-      )}
-      {filled && (
-        <Animated.Text
-          style={[bugStyles.name, { opacity: nameOpacity }]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}
-          allowFontScaling={false}
-        >
-          {player.name.toUpperCase()}
-        </Animated.Text>
-      )}
-
-      {/* Settings gear — only on host slot, only visible to the host */}
-      {isHostSlot && localIsHost && (
-        <Pressable
-          style={bugStyles.settingsBtn}
-          onPress={onSettings}
-          accessibilityRole="button"
-          accessibilityLabel="Open game settings"
-        >
-          <SettingsGlyph />
-        </Pressable>
-      )}
-
-    </>
-  );
-
-  if (!canKick) return <View style={bugStyles.bug}>{content}</View>;
-
-  return (
-    <Pressable
-      style={({ pressed }) => [bugStyles.bug, pressed && bugStyles.bugPressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`Remove ${player.name} from the lobby`}
-      onPress={() => {
-        Alert.alert(
-          'Remove player?',
-          `Remove ${player.name} from this lobby?`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Remove', style: 'destructive', onPress: onKick },
-          ],
-        );
-      }}
-    >
-      {content}
-    </Pressable>
-  );
-}
-
-const bugStyles = StyleSheet.create({
-  bug: {
-    flex: 1,
-    backgroundColor: colors.cell,
-    borderRadius: 4,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    paddingRight: 44,  // room for action button
-    justifyContent: 'center',
-    minHeight: 64,
-  },
-  roleLabel: {
-    fontFamily: typeTokens.ui700,
-    fontSize: 9,
-    letterSpacing: 1.8,
-    color: colors.gold,
-    opacity: 0.75,
-    marginBottom: 3,
-    height: 11,
-  },
-  roleLabelHidden: {
-    opacity: 0,
-  },
-  name: {
-    fontFamily: typeTokens.board,
-    fontSize: 22,
-    color: colors.categoryText,
-    letterSpacing: 0.3,
-  },
-  nameWaiting: {
-    opacity: 0.3,
-    fontSize: 14,
-    letterSpacing: 1.5,
-    fontFamily: typeTokens.ui500,
-  },
-  bugPressed: {
-    opacity: 0.8,
-  },
-  settingsBtn: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
-
-// ─── Settings glyph (3-line equaliser icon) ────────────────────────────────
-
-function SettingsGlyph() {
-  return (
-    <View style={glyphStyles.wrap}>
-      <View style={[glyphStyles.stroke, glyphStyles.strokeTop]} />
-      <View style={[glyphStyles.knob, glyphStyles.knobTop]} />
-      <View style={[glyphStyles.stroke, glyphStyles.strokeMid]} />
-      <View style={[glyphStyles.knob, glyphStyles.knobMid]} />
-      <View style={[glyphStyles.stroke, glyphStyles.strokeBot]} />
-      <View style={[glyphStyles.knob, glyphStyles.knobBot]} />
-    </View>
-  );
-}
-
-const glyphStyles = StyleSheet.create({
-  wrap: { width: 20, height: 18 },
-  stroke: {
-    position: 'absolute',
-    left: 1,
-    width: 18,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: colors.categoryText,
-  },
-  knob: {
-    position: 'absolute',
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    borderWidth: 1.5,
-    borderColor: colors.categoryText,
-    backgroundColor: colors.cellRecessed,
-  },
-  strokeTop: { top: 1 },
-  strokeMid: { top: 8 },
-  strokeBot: { top: 15 },
-  knobTop:  { top: -1, left: 4 },
-  knobMid:  { top: 6,  right: 3 },
-  knobBot:  { top: 13, left: 7 },
-});
 
 // ─── Main lobby screen ─────────────────────────────────────────────────────
 
@@ -282,11 +87,26 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const { width, height } = useWindowDimensions();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [round1Categories, setRound1Categories] = useState<{ name: string; clueCount: number }[] | null>(null);
-  const [round2Categories, setRound2Categories] = useState<{ name: string; clueCount: number }[] | null>(null);
-  const [airDate, setAirDate] = useState<string | null>(null);
-  const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
-  const [gameInfoStatus, setGameInfoStatus] = useState<'idle' | 'loading' | 'not-found'>('idle');
+  const {
+    fallbackGameId,
+    getCachedGameInfo,
+    round1Categories,
+    round2Categories,
+    airDate,
+    seasonNumber,
+    gameInfoStatus,
+    realBoard,
+    lobbyBoard,
+  } = useLobbyGameInfo({
+    isHost: props.isHost,
+    gameId: props.gameId,
+    onGameIdChange: props.onGameIdChange,
+    resumeBoard: props.resumeBoard,
+    sessionMode: props.sessionMode,
+    relayHost: props.relayHost,
+    relayPort: props.relayPort,
+    visibleCategories: props.visibleCategories,
+  });
   // The backdrop board needs one native layout pass to determine its exact
   // value font size. Keep that pass covered so its first visible frame is
   // already fully typeset rather than a blank/fallback intermediate.
@@ -312,7 +132,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const gameIdLayoutRef = useRef({ y: 0, height: 0 });
   const gameIdSwipeStartRef = useRef(0);
   const gameIdSwipeActiveRef = useRef(false);
-  const completeGameCacheRef = useRef(new Map<number, GameInfo | null>());
   const fadeStartedRef = useRef(false);
   const pageX = useRef(new Animated.Value(0)).current;
   const gestureAxisRef = useRef<'horizontal' | 'vertical' | null>(null);
@@ -417,14 +236,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     props.onGameIdChange?.((props.gameId ?? '').slice(0, -1));
   }, [props]);
 
-  const getCachedGameInfo = useCallback((gameNumber: number) => {
-    const cached = completeGameCacheRef.current;
-    if (cached.has(gameNumber)) return cached.get(gameNumber) ?? null;
-    const info = loadGameInfo(gameNumber);
-    cached.set(gameNumber, info);
-    return info;
-  }, []);
-
   const updateGameIdFromSwipe = useCallback((dy: number, vy: number) => {
     const start = gameIdSwipeStartRef.current;
     const direction: -1 | 1 = dy < 0 ? 1 : -1;
@@ -457,7 +268,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
       const current = Number(gameIdValueRef.current);
       gameIdSwipeStartRef.current = Number.isFinite(current) && current >= 0
         ? current
-        : (fallbackGameId.current ?? 0);
+        : fallbackGameId;
       gameIdSwipeActiveRef.current = false;
     },
     onPanResponderMove: (_event, gesture) => {
@@ -476,7 +287,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
       endGameIdTouch();
       setTimeout(() => { gameIdSwipeActiveRef.current = false; }, 100);
     },
-  }), [beginGameIdTouch, endGameIdTouch, updateGameIdFromSwipe]);
+  }), [beginGameIdTouch, endGameIdTouch, fallbackGameId, updateGameIdFromSwipe]);
 
   const buzzerDelayResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
@@ -568,135 +379,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     }).start(() => props.onFadeOutDone?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.fadeOut]);
-
-  // ── Game info loading ─────────────────────────────────────────────────────
-
-  // Stable random imported game number used when no specific game is chosen.
-  // Picked once on mount so the board doesn't re-randomise on every render.
-  const fallbackGameId = useRef<number | null>(null);
-  const randomGameAssignedRef = useRef(false);
-  if (fallbackGameId.current == null) {
-    const index = loadGameIndex();
-    const max = index.totalGames;
-    const min = max >= 7500 ? 7500 : 1;
-    fallbackGameId.current = max > 0
-      ? min + Math.floor(Math.random() * (max - min + 1))
-      : 0;
-  }
-
-  // Resolve the random choice once for the host. Keeping it in the shared
-  // gameId state makes the number visible in settings and ensures START uses
-  // the same game that the lobby preview loaded.
-  useEffect(() => {
-    if (!props.isHost || props.gameId || randomGameAssignedRef.current) return;
-    randomGameAssignedRef.current = true;
-    props.onGameIdChange?.(String(fallbackGameId.current ?? 0));
-  }, [props.gameId, props.isHost, props.onGameIdChange]);
-
-  useEffect(() => {
-    if (props.resumeBoard) {
-      const categories = (round: GameData['round1']) => round.map(category => ({
-        name: sanitizeText(category.name),
-        clueCount: category.clues.length,
-      }));
-      setRound1Categories(categories(props.resumeBoard.round1));
-      setRound2Categories(categories(props.resumeBoard.round2));
-      setAirDate(props.resumeBoard.airDate);
-      setSeasonNumber(null);
-      setGameInfoStatus('idle');
-      return;
-    }
-    const id = props.gameId;
-    // When no specific game is set, use the fallback random id for the board backdrop.
-    const resolvedId = (!id || !/^\d+$/.test(id) || Number(id) < 0)
-      ? String(fallbackGameId.current ?? 0)
-      : id;
-
-    if (resolvedId !== id) {
-      // Random/blank game — load locally for backdrop display only, no status feedback
-      const info = loadGameInfo(Number(resolvedId));
-      if (info) {
-        setRound1Categories(info.round1 ?? null);
-        setRound2Categories(info.round2 ?? null);
-        setAirDate(info.airDate ?? null);
-        setSeasonNumber(info.season ?? null);
-      } else {
-        setRound1Categories(null);
-        setRound2Categories(null);
-        setAirDate(null);
-        setSeasonNumber(null);
-      }
-      setGameInfoStatus('idle');
-      return;
-    }
-    setGameInfoStatus('loading');
-    const timer = setTimeout(async () => {
-      const applyInfo = (data: GameInfo) => {
-        setRound1Categories(data.round1?.map(category => ({
-          ...category,
-          name: sanitizeText(category.name),
-        })) ?? null);
-        setRound2Categories(data.round2?.map(category => ({
-          ...category,
-          name: sanitizeText(category.name),
-        })) ?? null);
-        setAirDate(data.airDate ?? null);
-        setSeasonNumber(data.season ?? null);
-        setGameInfoStatus(data.round1 ? 'idle' : 'not-found');
-      };
-
-      if (props.sessionMode === 'bluetooth' || props.sessionMode === 'nearby') {
-        const info = loadGameInfo(Number(id));
-        if (info) applyInfo(info);
-        else {
-          setRound1Categories(null); setRound2Categories(null);
-          setAirDate(null); setSeasonNumber(null);
-          setGameInfoStatus('not-found');
-        }
-        return;
-      }
-
-      try {
-        const base = relayUrls(props.relayHost ?? DEFAULT_RELAY_HOST, props.relayPort ?? '8787').http;
-        const res = await fetch(`${base}/game-info/${id}`);
-        if (!res.ok) {
-          setRound1Categories(null); setRound2Categories(null);
-          setAirDate(null); setSeasonNumber(null);
-          setGameInfoStatus('not-found'); return;
-        }
-        applyInfo(await res.json() as GameInfo);
-      } catch {
-        setRound1Categories(null); setRound2Categories(null);
-        setAirDate(null); setSeasonNumber(null);
-        setGameInfoStatus('not-found');
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [props.gameId, props.relayHost, props.relayPort, props.resumeBoard, props.sessionMode]);
-
-  // ── Board backdrop ────────────────────────────────────────────────────────
-
-  const realBoard = useMemo((): BoardDefinition | null => {
-    if (!round1Categories || round1Categories.length === 0) return null;
-    const count = Math.min(round1Categories.length, props.visibleCategories ?? 6);
-    return {
-      categories: round1Categories.slice(0, count).map((cat, col) => {
-        // Append * (1 missing) or *N (N > 1 missing) to category name.
-        const missing = Math.max(0, 5 - cat.clueCount);
-        const suffix = missing === 0 ? '' : missing === 1 ? '*' : `*${missing}`;
-        return {
-          name: cat.name + suffix,
-          clues: LOBBY_VALUES.map((value, row) => ({
-            id: col * 5 + row,
-            value,
-          })),
-        };
-      }),
-    };
-  }, [round1Categories, props.visibleCategories]);
-
-  // lobbyBoard is used by the overlay and column-count logic; falls back to demoBoard.
-  const lobbyBoard = realBoard ?? demoBoard;
 
   // ── Cohesive initial reveal ───────────────────────────────────────────────
   // Room code, label, and board categories all fade in as one unit.
