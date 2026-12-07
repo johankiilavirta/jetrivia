@@ -8,7 +8,7 @@
  */
 
 import type { GameState } from '../../engine/types';
-import { clueIdAt } from './board';
+import { clueIdAt } from '../../data/boardTypes';
 
 export const LOCAL_PLAYER_ID = 'you';
 

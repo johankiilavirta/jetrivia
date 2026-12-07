@@ -4,7 +4,7 @@ import type { GameState } from '../../engine/types';
 import { Board } from '../components/Board';
 import type { CellRect } from '../components/BoardCell';
 import { PLAYER_BAR_HEIGHT, PLAYER_BLOCK_HEIGHT, PlayerHeader } from '../components/PlayerHeader';
-import type { BoardDefinition } from '../fixtures/board';
+import type { BoardDefinition } from '../../data/boardTypes';
 import { CARD_BOTTOM_MARGIN, CARD_H_PAD } from './ClueScreen';
 import { colors } from '../theme/tokens';
 

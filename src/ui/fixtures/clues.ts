@@ -6,6 +6,7 @@
  * ever carries the single active clue.
  */
 
+import type { ClueContent } from '../../data/boardTypes';
 import { demoBoard } from './board';
 
 const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
@@ -141,14 +142,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'What is The Dark Knight?',
   },
 };
-
-export interface ClueContent {
-  id: number;
-  category: string;
-  text: string;
-  answer: string;
-  value: number;
-}
 
 export function getClueContent(id: number): ClueContent {
   const col = Math.floor(id / 5);

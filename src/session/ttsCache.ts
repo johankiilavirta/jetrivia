@@ -18,7 +18,7 @@
 import { File, FileMode, Paths } from 'expo-file-system';
 import type { GameData } from '../data/gameLoader';
 import { ROUND_STRIDE } from '../data/gameLoader';
-import { clueIdAt } from '../ui/fixtures/board';
+import { clueIdAt } from '../data/boardTypes';
 
 // ── Constants ──────────────────────────────────────────────────────────────
 

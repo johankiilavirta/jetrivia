@@ -3,7 +3,7 @@ import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, useWindowD
 import { LinearGradient } from 'expo-linear-gradient';
 import { isOngoingMatch, matchBelongsToPlayer, type MatchResult } from '../../session/matchHistory';
 import { Board } from '../components/Board';
-import type { BoardDefinition } from '../fixtures/board';
+import type { BoardDefinition } from '../../data/boardTypes';
 import { ScoreChart } from '../components/ScoreChart';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
