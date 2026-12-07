@@ -34,7 +34,6 @@ import {
   DEV_ROOM,
   LOCAL_CONNECTION_TIMEOUT_MS,
   LOCAL_FAILOVER_PROMOTE_MS,
-  MAX_PLAYER_NAME_LENGTH,
   ONLINE_PLAY_ENABLED,
   PERSISTENCE_ENABLED,
   RECONNECT_RETRY_MS,
@@ -44,9 +43,8 @@ import {
   connectionTimeoutMessage,
   createSessionProvider,
   parseBuzzerDelay,
-  randomPlayerName,
-  relayHostFromConfig,
 } from './session/appConfig';
+import { AppPreferencesProvider, useAppPreferencesState } from './ui/preferences/AppPreferencesContext';
 import { DemoHarness } from './ui/demo/DemoHarness';
 import { NetworkedGame } from './ui/networked/NetworkedGame';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
@@ -57,34 +55,18 @@ import { ReconnectingScreen } from './ui/screens/ReconnectingScreen';
 import {
   clearSession,
   clearSnapshot,
-  loadPlayerName,
-  loadPreferredConnectionMode,
-  loadVibrationEnabled,
-  loadTextToSpeechEnabled,
   loadSession,
   loadSnapshot,
-  savePlayerName,
-  savePreferredConnectionMode,
-  saveVibrationEnabled,
-  saveTextToSpeechEnabled,
   saveInitialSnapshot,
   saveSession,
   saveSnapshotBoard,
   saveSnapshotState,
   type SavedSession,
   type SavedSnapshot,
-  type PreferredConnectionMode,
 } from './session/sessionStore';
 import { buildGameKey, computeWinnerNames, isOngoingMatch, loadMatchHistory, matchBelongsToPlayer, recordMatch, recordOngoingMatch, type MatchResult } from './session/matchHistory';
 import { MatchHistoryScreen } from './ui/screens/MatchHistoryScreen';
 import { colors } from './ui/theme/tokens';
-import {
-  importQuestionFile,
-  initializeQuestionLibrary,
-  type QuestionLibraryInfo,
-} from './session/questionLibrary';
-import { initializeTtsCache } from './session/ttsCache';
-import { triggerBuzzFeedback } from './session/buzzFeedback';
 
 type AppScreen =
   | { type: 'menu' }
@@ -107,21 +89,20 @@ export default function App() {
   });
 
   const [screen, setScreen] = useState<AppScreen>(() => (UI_LAB ? { type: 'demo' } : { type: 'menu' }));
-  const [playerName, setPlayerName] = useState('');
-  const [connectionMode, setConnectionMode] = useState<PreferredConnectionMode>(
-    ONLINE_PLAY_ENABLED ? 'online' : 'bluetooth',
-  );
-  const [relayHost, setRelayHost] = useState(relayHostFromConfig);
-  const [relayPort, setRelayPort] = useState('8787');
   const [gameId, setGameId] = useState('');
   const [buzzerDelay, setBuzzerDelay] = useState('-1');
   const [buzzPenaltyEnabled, setBuzzPenaltyEnabled] = useState(false);
-  const [vibrationEnabled, setVibrationEnabled] = useState(false);
-  const vibrationPreferenceChangedRef = useRef(false);
-  const [textToSpeechEnabled, setTextToSpeechEnabled] = useState(false);
-  const textToSpeechPreferenceChangedRef = useRef(false);
-  const [animationsEnabled, setAnimationsEnabled] = useState(true);
-  const [visibleCategories, setVisibleCategories] = useState(6);
+  const handleQuestionLibraryImported = useCallback(() => setGameId(''), []);
+  const preferences = useAppPreferencesState({
+    onQuestionLibraryImported: handleQuestionLibraryImported,
+  });
+  const {
+    playerName,
+    connectionMode,
+    relayHost,
+    relayPort,
+    textToSpeechEnabled,
+  } = preferences;
   const [lobbyPlayers, setLobbyPlayers] = useState<LobbyPlayer[]>([]);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -159,8 +140,6 @@ export default function App() {
   const persistenceStartedRef = useRef(false);
   const [recentMatches, setRecentMatches] = useState<MatchResult[]>([]);
   const [matchHistoryLoaded, setMatchHistoryLoaded] = useState(false);
-  const [questionLibrary, setQuestionLibrary] = useState<QuestionLibraryInfo | null>(null);
-  const [questionImportStatus, setQuestionImportStatus] = useState<string | null>(null);
 
   useEffect(() => {
     void loadMatchHistory().then(matches => {
@@ -1182,27 +1161,6 @@ export default function App() {
     });
   }, [connectAndDo, connectionMode, transitionAnim]);
 
-  const handleNameChange = useCallback((name: string) => {
-    const cappedName = name.slice(0, MAX_PLAYER_NAME_LENGTH);
-    setPlayerName(cappedName);
-    if (PERSISTENCE_ENABLED) void savePlayerName(cappedName);
-  }, []);
-
-  const handleVibrationChange = useCallback((enabled: boolean) => {
-    vibrationPreferenceChangedRef.current = true;
-    setVibrationEnabled(enabled);
-    if (PERSISTENCE_ENABLED) void saveVibrationEnabled(enabled);
-    // Enabling doubles as a hardware check, so players know before the next
-    // clue whether their phone is actually producing feedback.
-    if (enabled) void triggerBuzzFeedback();
-  }, []);
-
-  const handleTextToSpeechChange = useCallback((enabled: boolean) => {
-    textToSpeechPreferenceChangedRef.current = true;
-    setTextToSpeechEnabled(enabled);
-    if (PERSISTENCE_ENABLED) void saveTextToSpeechEnabled(enabled);
-  }, []);
-
   const handleJoinNav = useCallback((sourceRect?: CellRect) => {
     setLobbyError(null);
     setJoinError(null);
@@ -1249,25 +1207,6 @@ export default function App() {
       isCancelled: () => joinAttemptRef.current !== attempt,
     });
   }, [connectAndDo, connectionMode]);
-  const handleConnectionModeChange = useCallback((mode: PreferredConnectionMode) => {
-    const allowedMode = ONLINE_PLAY_ENABLED ? mode : 'bluetooth';
-    setConnectionMode(allowedMode);
-    if (PERSISTENCE_ENABLED) void savePreferredConnectionMode(allowedMode);
-  }, []);
-  const handleImportQuestions = useCallback(() => {
-    setQuestionImportStatus('Reading and indexing…');
-    void importQuestionFile().then(info => {
-      if (!info) {
-        setQuestionImportStatus(null);
-        return;
-      }
-      setQuestionLibrary(info);
-      setGameId('');
-      setQuestionImportStatus(`${info.gameCount.toLocaleString()} games ready`);
-    }).catch((error: unknown) => {
-      setQuestionImportStatus(error instanceof Error ? error.message : 'Could not load that question file');
-    });
-  }, []);
   // Settings now live inside MainMenuScreen (gradient panel); no separate route needed.
   const handleHistory = useCallback(() => {
     transitionAnim.stopAnimation();
@@ -1382,46 +1321,18 @@ export default function App() {
     setScreen({ type: 'join', sourceRect: sourceRect ?? null });
   }, [cancelReconnect, disconnect]);
 
-  // On launch: restore the saved player name, offer RESUME GAME if an
-  // unfinished snapshot exists, and auto-rejoin a still-live session
-  // (straight past the menu).
+  // On launch: offer RESUME GAME if an unfinished snapshot exists, and
+  // auto-rejoin a still-live session (straight past the menu).
   useEffect(() => {
     if (!PERSISTENCE_ENABLED || UI_LAB) return;
     let stale = false;
     void (async () => {
-      try { initializeTtsCache(); } catch {}
-      const [name, session, snapshot, preferredMode, savedVibration, savedTextToSpeech, library] = await Promise.all([
-        loadPlayerName(),
+      const [session, snapshot] = await Promise.all([
         loadSession(),
         loadSnapshot(),
-        loadPreferredConnectionMode(),
-        loadVibrationEnabled(),
-        loadTextToSpeechEnabled(),
-        initializeQuestionLibrary(),
       ]);
       if (stale) return;
-      if (name) {
-        const cappedName = name.slice(0, MAX_PLAYER_NAME_LENGTH);
-        setPlayerName(cappedName);
-        if (cappedName !== name) void savePlayerName(cappedName);
-      } else {
-        const fallbackName = randomPlayerName();
-        setPlayerName(fallbackName);
-        void savePlayerName(fallbackName);
-      }
       setResumeAvailable(!!snapshot);
-      setQuestionLibrary(library);
-      if (preferredMode && (ONLINE_PLAY_ENABLED || preferredMode === 'bluetooth')) {
-        setConnectionMode(preferredMode);
-      }
-      // Do not let a slow storage read overwrite a toggle made while startup
-      // hydration was still running.
-      if (savedVibration != null && !vibrationPreferenceChangedRef.current) {
-        setVibrationEnabled(savedVibration);
-      }
-      if (savedTextToSpeech != null && !textToSpeechPreferenceChangedRef.current) {
-        setTextToSpeechEnabled(savedTextToSpeech);
-      }
       // Relaunch: our snapshot is stale, so join-first rather than
       // insta-promoting a candidate that could clobber the live game.
       if (session && (ONLINE_PLAY_ENABLED || session.mode !== 'online')) {
@@ -1462,22 +1373,6 @@ export default function App() {
             onNewGame={handleNewGame}
             onJoinGame={handleJoinNav}
             onHistory={handleHistory}
-            playerName={playerName}
-            onNameChange={handleNameChange}
-            relayHost={relayHost}
-            onRelayHostChange={setRelayHost}
-            relayPort={relayPort}
-            onRelayPortChange={setRelayPort}
-            connectionMode={connectionMode}
-            onConnectionModeChange={handleConnectionModeChange}
-            onlinePlayEnabled={ONLINE_PLAY_ENABLED}
-            questionLibrary={questionLibrary}
-            questionImportStatus={questionImportStatus}
-            onImportQuestions={handleImportQuestions}
-            vibrationEnabled={vibrationEnabled}
-            onVibrationChange={handleVibrationChange}
-            textToSpeechEnabled={textToSpeechEnabled}
-            onTextToSpeechChange={handleTextToSpeechChange}
           />
         );
       case 'reconnecting':
@@ -1523,12 +1418,6 @@ export default function App() {
             onLeave={handleLobbyLeaveWithFade}
             onNewGame={handleOverlayNewGame}
             onJoinGame={handleOverlayJoinGame}
-            playerName={playerName}
-            onNameChange={handleNameChange}
-            relayHost={relayHost}
-            onRelayHostChange={setRelayHost}
-            relayPort={relayPort}
-            onRelayPortChange={setRelayPort}
             sessionMode={transportRef.current?.mode}
             gameId={gameId}
             onGameIdChange={setGameId}
@@ -1537,14 +1426,6 @@ export default function App() {
             onBuzzerDelayChange={setBuzzerDelay}
             buzzPenaltyEnabled={buzzPenaltyEnabled}
             onBuzzPenaltyChange={setBuzzPenaltyEnabled}
-            vibrationEnabled={vibrationEnabled}
-            onVibrationChange={handleVibrationChange}
-            textToSpeechEnabled={textToSpeechEnabled}
-            onTextToSpeechChange={handleTextToSpeechChange}
-            animationsEnabled={animationsEnabled}
-            onAnimationsChange={setAnimationsEnabled}
-            visibleCategories={visibleCategories}
-            onVisibleCategoriesChange={setVisibleCategories}
             onKickPlayer={handleKickPlayer}
             error={lobbyError}
             fadeOut={lobbyFadingOut}
@@ -1562,8 +1443,6 @@ export default function App() {
             localIsHost={sessionRef.current?.isHost ?? false}
             localRecovery={localRecovery}
             roomCode={screen.roomCode}
-            relayHost={relayHost}
-            relayPort={relayPort}
             onLeave={handleGameLeave}
             onKickPlayer={
               transportRef.current.kickRemotePlayer
@@ -1577,20 +1456,6 @@ export default function App() {
               if (!session || !isLocalSessionMode(session.mode) || session.isHost) return;
               transportRef.current?.send(screen.serverPeerId, JSON.stringify({ type: 'CLIENT_SCREEN_READY' }));
             }}
-            playerName={playerName}
-            onNameChange={handleNameChange}
-            relayHostSetting={relayHost}
-            onRelayHostChange={setRelayHost}
-            relayPortSetting={relayPort}
-            onRelayPortChange={setRelayPort}
-            animationsEnabled={animationsEnabled}
-            onAnimationsChange={setAnimationsEnabled}
-            vibrationEnabled={vibrationEnabled}
-            onVibrationChange={handleVibrationChange}
-            textToSpeechEnabled={textToSpeechEnabled}
-            onTextToSpeechChange={handleTextToSpeechChange}
-            visibleCategories={visibleCategories}
-            onVisibleCategoriesChange={setVisibleCategories}
             isResume={screen.isResume}
             recentMatches={recentMatches.filter(match => matchBelongsToPlayer(match, playerName))}
             sessionMode={transportRef.current?.mode}
@@ -1616,18 +1481,20 @@ export default function App() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <StatusBar style="light" />
-      {fontsLoaded ? (
-        <SafeAreaView style={styles.root}>
-          {renderScreen()}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, styles.transitionOverlay, { opacity: transitionAnim }]}
-          />
-        </SafeAreaView>
-      ) : (
-        <View style={styles.root} />
-      )}
+      <AppPreferencesProvider value={preferences}>
+        <StatusBar style="light" />
+        {fontsLoaded ? (
+          <SafeAreaView style={styles.root}>
+            {renderScreen()}
+            <Animated.View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, styles.transitionOverlay, { opacity: transitionAnim }]}
+            />
+          </SafeAreaView>
+        ) : (
+          <View style={styles.root} />
+        )}
+      </AppPreferencesProvider>
     </SafeAreaProvider>
   );
 }
