@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monotonicNowMs, sendAction } from '../../engine/client';
 import { createKeystrokeThrottle, type KeystrokeThrottle } from '../../engine/answerThrottle';
 import { getBuzz, judgedPlayerId } from '../../engine/reducer';
@@ -18,33 +18,12 @@ import type { GameData, RoundNumber } from '../../data/gameLoader';
 import type { MatchResult } from '../../session/matchHistory';
 import type { SessionMode } from '../../session/sessionProvider';
 import { triggerBuzzFeedback } from '../../session/buzzFeedback';
-import { lookupSpokenText } from '../../session/ttsCache';
+import { useClueNarration } from '../../session/useClueNarration';
 import { InGameSettingsScreen } from '../screens/InGameSettingsScreen';
 import { ChooseClueScreen } from '../screens/ChooseClueScreen';
-import { ScoreChart } from '../components/ScoreChart';
 import { ClueScreen } from '../screens/ClueScreen';
+import { GameOverScreen } from '../screens/GameOverScreen';
 import { colors, type as typeTokens } from '../theme/tokens';
-
-// Lazily resolved best-quality English voice (Premium > Enhanced > default).
-let bestVoicePromise: Promise<string | undefined> | null = null;
-async function getBestEnglishVoice(): Promise<string | undefined> {
-  if (!bestVoicePromise) {
-    bestVoicePromise = (async () => {
-      try {
-        const speech = await import('expo-speech');
-        const voices = await speech.getAvailableVoicesAsync();
-        const english = voices.filter(v => v.language.startsWith('en'));
-        const quality = (v: { quality?: string; identifier: string }) =>
-          v.identifier.toLowerCase().includes('premium') ? 2 : v.quality === 'Enhanced' ? 1 : 0;
-        english.sort((a, b) => quality(b) - quality(a));
-        return english[0]?.identifier;
-      } catch {
-        return undefined;
-      }
-    })();
-  }
-  return bestVoicePromise;
-}
 
 interface NetworkedGameProps {
   transport: Transport;
@@ -241,88 +220,19 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     lastFeedbackStatusRef.current = status;
   }, [gameState?.status, vibrationEnabled]);
 
-  // Narration is deliberately driven only by the host phone. The server
-  // replaces its estimated reading timer when NARRATION_STARTED arrives and
-  // opens buzzing only after this device reports completion.
-  useEffect(() => {
-    const clue = gameState?.activeClue;
-    if (
-      !localIsHost ||
-      !textToSpeechEnabled ||
-      gameState?.status !== 'CLUE_READING' ||
-      !clue ||
-      expandedClueId !== clue.id
-    ) return;
-
-    let cancelled = false;
-    let started = false;
-    let settled = false;
-    let speech: typeof import('expo-speech') | null = null;
-    const finish = () => {
-      if (!started || settled) return;
-      settled = true;
-      transport.send(serverPeerId, JSON.stringify({
-        type: 'NARRATION_FINISHED',
-        clueId: clue.id,
-      }));
-    };
-
-    void (async () => {
-      started = true;
-      transport.send(serverPeerId, JSON.stringify({
-        type: 'NARRATION_STARTED',
-        clueId: clue.id,
-      }));
-      try {
-        // Load lazily so a stale development client that predates
-        // ExpoSpeech can still launch and play with narration disabled.
-        speech = await import('expo-speech');
-        const [, voiceId] = await Promise.all([speech.stop(), getBestEnglishVoice()]);
-        if (cancelled) return;
-        const spokenText = boardData?.gameNumber != null
-          ? (lookupSpokenText(boardData.gameNumber, clue.id) ?? clue.text)
-          : clue.text;
-        speech.speak(spokenText, {
-          ...(voiceId !== undefined && { voice: voiceId }),
-          onDone: finish,
-          onStopped: finish,
-          onError: finish,
-        });
-      } catch (error) {
-        console.warn('Text to speech is unavailable in this app build', error);
-        finish();
-        onTextToSpeechChange?.(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      finish();
-      void speech?.stop();
-    };
-  }, [
-    expandedClueId,
-    gameState?.activeClue?.id,
-    gameState?.activeClue?.text,
-    gameState?.status,
-    localIsHost,
-    onTextToSpeechChange,
-    serverPeerId,
-    textToSpeechEnabled,
+  useClueNarration({
     transport,
-  ]);
+    serverPeerId,
+    localIsHost,
+    textToSpeechEnabled,
+    onTextToSpeechChange,
+    status: gameState?.status,
+    clueId: gameState?.activeClue?.id,
+    clueText: gameState?.activeClue?.text,
+    expandedClueId,
+    gameNumber: boardData?.gameNumber,
+  });
 
-  // Keep the authoritative host setting current when it is changed between
-  // clues from the in-game settings sheet.
-  useEffect(() => {
-    if (!localIsHost) return;
-    transport.send(serverPeerId, JSON.stringify({
-      type: 'SET_NARRATION_ENABLED',
-      enabled: textToSpeechEnabled,
-    }));
-  }, [localIsHost, serverPeerId, textToSpeechEnabled, transport]);
-
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const playerId = initialState?.playerId ?? null;
   // Deadlines (epoch ms) for the current phase and shared answer window —
   // they drive the activation lights' drain.
@@ -959,104 +869,14 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
           />
         )}
 
-        {gameState.status === 'GAME_OVER' && (() => {
-          const PLAYER_COLORS = ['#5B8DEF', '#E8A035'];
-          const sorted = Object.values(gameState.players).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-          const totalFirstBuzzes = sorted.reduce((sum, p) => sum + (p.firstBuzzCount ?? 0), 0);
-          const colorByName = new Map(sorted.map((p, i) => [p.name, PLAYER_COLORS[i % PLAYER_COLORS.length]!]));
-          const chartPlayers = sorted.map((p, i) => ({
-            name: p.name,
-            color: PLAYER_COLORS[i % PLAYER_COLORS.length]!,
-            scores: p.scoreHistory,
-          }));
-          const landscape = windowWidth > windowHeight;
-          const contentW = Math.min(windowWidth - 48, landscape ? 600 : 400);
-          const chartW = landscape
-            ? Math.round(contentW * 0.5)
-            : contentW;
-
-          return (
-            <View style={styles.gameOverOverlay}>
-              <ScrollView
-                style={styles.gameOverScroll}
-                contentContainerStyle={styles.gameOverContent}
-                showsVerticalScrollIndicator={false}
-              >
-                <View style={styles.gameOverTopBar}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Return to main menu"
-                    onPress={onLeave ?? onNewGame ?? (() => {})}
-                    style={({ pressed }) => [
-                      styles.gameOverMainMenuButton,
-                      pressed && styles.gameOverMainMenuButtonPressed,
-                    ]}
-                  >
-                    <Text style={styles.gameOverMainMenuText}>← MAIN MENU</Text>
-                  </Pressable>
-                </View>
-                <View style={styles.gameOverMainContent}>
-                  <Text style={styles.gameOverText}>GAME OVER</Text>
-                  <View style={[landscape ? styles.gameOverRow : undefined, { width: landscape ? contentW : undefined }]}>
-                    <View style={landscape ? styles.gameOverPlayersCol : undefined}>
-                    {sorted.map((p, i) => {
-                      const total = p.correct + p.incorrect;
-                      const pct = total > 0 ? Math.round((p.correct / total) * 100) : 0;
-                      const buzzCount = p.buzzCount ?? 0;
-                      const avgReactionMs = buzzCount > 0 ? Math.round((p.reactionMsTotal ?? 0) / buzzCount) : null;
-                      const firstBuzzPct = totalFirstBuzzes > 0 ? Math.round(((p.firstBuzzCount ?? 0) / totalFirstBuzzes) * 100) : 0;
-                      return (
-                        <View key={p.id} style={styles.gameOverPlayerRow}>
-                          <View style={styles.gameOverNameRow}>
-                            <View style={[styles.gameOverColorDot, { backgroundColor: PLAYER_COLORS[i % PLAYER_COLORS.length] }]} />
-                            <Text style={styles.gameOverScore}>
-                              {p.name}: ${(p.score ?? 0).toLocaleString()}
-                            </Text>
-                          </View>
-                          <Text style={styles.gameOverStats}>
-                            {p.correct} correct · {p.incorrect} incorrect · {pct}% correctness
-                          </Text>
-                          {buzzCount > 0 && (
-                            <Text style={styles.gameOverStats}>
-                              {firstBuzzPct}% buzzed first · {avgReactionMs}ms average reaction
-                            </Text>
-                          )}
-                          {gameState.finalWagers?.[p.id] != null && (
-                            <Text style={styles.gameOverStats}>
-                              ${gameState.finalWagers[p.id]!.toLocaleString()} final wager
-                            </Text>
-                          )}
-                        </View>
-                      );
-                    })}
-                    </View>
-                    <ScoreChart players={chartPlayers} width={chartW} height={160} />
-                  </View>
-                  {recentMatches != null && recentMatches.length > 0 && (
-                    <View style={styles.gameOverHistoryWrap}>
-                      <Text style={styles.gameOverHistoryLabel}>LAST 5 GAMES</Text>
-                      <View style={styles.gameOverHistoryRow}>
-                        {recentMatches.slice(0, 5).reverse().map(m => {
-                          const tie = m.winnerNames.length !== 1;
-                          const winner = m.winnerNames[0];
-                          const initialColor = tie
-                            ? 'rgba(255,255,255,0.5)'
-                            : colorByName.get(winner!) ?? 'rgba(255,255,255,0.5)';
-                          const initial = tie ? '–' : winner!.trim().charAt(0).toUpperCase();
-                          return (
-                            <View key={m.id} style={styles.gameOverHistoryChip}>
-                              <Text style={[styles.gameOverHistoryChipText, { color: initialColor }]}>{initial}</Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              </ScrollView>
-            </View>
-          );
-        })()}
+        {gameState.status === 'GAME_OVER' && (
+          <GameOverScreen
+            players={gameState.players}
+            finalWagers={gameState.finalWagers}
+            recentMatches={recentMatches}
+            onMainMenu={onLeave ?? onNewGame ?? (() => {})}
+          />
+        )}
 
       </View>
 
@@ -1125,106 +945,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 0.7,
     color: '#fff',
-  },
-  gameOverOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.bg,
-    zIndex: 10000,
-  },
-  gameOverScroll: {
-    flex: 1,
-    width: '100%',
-  },
-  gameOverContent: {
-    flexGrow: 1,
-  },
-  gameOverTopBar: {
-    width: '100%',
-    alignItems: 'flex-start',
-    paddingTop: 8,
-    paddingLeft: 8,
-  },
-  gameOverMainContent: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 32,
-  },
-  gameOverText: {
-    fontFamily: typeTokens.board,
-    fontSize: 36,
-    color: colors.boardValue,
-    marginBottom: 20,
-  },
-  gameOverRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  gameOverPlayersCol: {
-    flex: 5,
-    justifyContent: 'center',
-  },
-  gameOverPlayerRow: {
-    marginVertical: 8,
-  },
-  gameOverNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  gameOverColorDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 8,
-  },
-  gameOverScore: {
-    fontFamily: typeTokens.ui700,
-    fontSize: 20,
-    color: '#fff',
-  },
-  gameOverStats: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.6)',
-    marginTop: 2,
-  },
-  gameOverHistoryWrap: {
-    marginTop: 24,
-    alignItems: 'center',
-  },
-  gameOverHistoryLabel: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 12,
-    letterSpacing: 1,
-    color: 'rgba(255,255,255,0.6)',
-  },
-  gameOverHistoryRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-  },
-  gameOverHistoryChip: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gameOverHistoryChipText: {
-    fontFamily: typeTokens.ui700,
-    fontSize: 16,
-  },
-  gameOverMainMenuButton: {
-    padding: 8,
-  },
-  gameOverMainMenuButtonPressed: {
-    opacity: 0.55,
-  },
-  gameOverMainMenuText: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 16,
-    letterSpacing: 0.8,
-    color: colors.gold,
   },
 });
