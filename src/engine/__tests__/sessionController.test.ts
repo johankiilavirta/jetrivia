@@ -8,7 +8,7 @@ import {
   type SessionPersistenceStore,
 } from '../../session/sessionController';
 import { buildGameKey } from '../../session/matchKey';
-import { RETURNING_GUEST_PROMOTE_MS } from '../../session/timings';
+import { DEMOTION_PROMOTE_GRACE_MS, RETURNING_GUEST_PROMOTE_MS } from '../../session/timings';
 import type {
   SessionControlMessage,
   SessionMode,
@@ -774,5 +774,77 @@ describe('SessionController', () => {
     controller.leave();
     controller.completeLobbyFadeOut();
     expect(controller.getState().screen).toEqual({ type: 'menu' });
+  });
+
+  it('keeps snapshot.transport non-null through 0ms Bluetooth failover and the 2.5s demotion rejoin window', async () => {
+    const { controller } = makeController();
+
+    // Join a local Bluetooth game as guest and mount the game screen.
+    controller.connect({ join: 247 }, {
+      mode: 'bluetooth',
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+    });
+    await flushMicrotasks();
+    const guestProvider = providers[0]!;
+    guestProvider.emitControl({
+      type: 'game-started',
+      serverPeerId: 'server',
+      board: null,
+      roomId: 'room-ble',
+      epoch: 1,
+      leaderId: 'host-a',
+    });
+    guestProvider.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'bob');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().transport).toBe(guestProvider);
+
+    // Track every state-changed snapshot emitted while screen stays on 'game'.
+    const gameSnapshotsWithoutTransport: number[] = [];
+    const unsubscribe = controller.subscribe((event) => {
+      if (event.type === 'state-changed' && event.state.screen.type === 'game' && event.state.transport == null) {
+        gameSnapshotsWithoutTransport.push(Date.now());
+      }
+    });
+
+    // 1) Host dies -> instant 0ms Bluetooth candidate failover.
+    guestProvider.emitPeerDisconnected();
+    const takeoverProvider = providers[1]!;
+    expect(takeoverProvider.role).toBe('host');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('promoting');
+    expect(controller.getState().transport).toBe(takeoverProvider);
+
+    // 2) Two hosts collide -> superseded-host demotes back to guest rejoin.
+    await flushMicrotasks();
+    takeoverProvider.emitControl({
+      type: 'superseded-host',
+      roomCode: 247,
+      roomId: 'room-ble',
+      epoch: 2,
+      leaderId: 'host-b',
+    });
+    const demotionRejoinProvider = providers[2]!;
+    expect(demotionRejoinProvider.role).toBe('guest');
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('reconnecting');
+    expect(controller.getState().transport).toBe(demotionRejoinProvider);
+
+    // 3) 2.5s into the demotion rejoin window (before the 6s grace expires).
+    vi.advanceTimersByTime(2500);
+    await flushMicrotasks();
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('reconnecting');
+    expect(controller.getState().transport).not.toBeNull();
+
+    // 4) If the demotion grace expires (6s total), re-promotion keeps transport non-null too.
+    vi.advanceTimersByTime(DEMOTION_PROMOTE_GRACE_MS - 2500);
+    expect(controller.getState().screen.type).toBe('game');
+    expect(controller.getState().localRecovery).toBe('promoting');
+    expect(controller.getState().transport).not.toBeNull();
+
+    expect(gameSnapshotsWithoutTransport).toEqual([]);
+    unsubscribe();
   });
 });

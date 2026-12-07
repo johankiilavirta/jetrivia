@@ -160,10 +160,9 @@ export default function App() {
           // A room response is the first proof that this code is real and
           // joinable. Only now cover the join screen and hand off.
           fadeToBlackAndHold(() => {
-            controller.setJoinSearching(false);
             transitionHeldRef.current = false;
             transitionRevealAfterCommitRef.current = true;
-            controller.setScreen({ type: 'lobby', roomCode: event.roomCode, isHost: false });
+            controller.enterJoinedLobby(event.roomCode);
           });
           break;
         case 'connect-failed':

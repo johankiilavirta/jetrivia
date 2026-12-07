@@ -223,11 +223,25 @@ export class SessionController {
     };
   };
 
-  /** Returns the cached immutable snapshot; referentially stable until state changes. */
-  getState = (): SessionControllerState => this.snapshot;
+  /** Returns a cached snapshot that stays referentially stable while fields are unchanged. */
+  getState = (): SessionControllerState => {
+    const next = this.buildSnapshot();
+    const prev = this.snapshot;
+    if ((Object.keys(next) as (keyof SessionControllerState)[]).every(k => prev[k] === next[k])) {
+      return prev;
+    }
+    this.snapshot = next;
+    return next;
+  };
 
   setScreen(screen: SessionScreen): void {
     this.screen = screen;
+    this.emitState();
+  }
+
+  enterJoinedLobby(roomCode: number): void {
+    this.joinSearching = false;
+    this.screen = { type: 'lobby', roomCode, isHost: false };
     this.emitState();
   }
 
@@ -612,8 +626,8 @@ export class SessionController {
     this.reconnectCtl = ctl;
     if (!keepGameMounted) {
       this.screen = { type: 'reconnecting', roomCode: session.roomCode };
+      this.emitState();
     }
-    this.emitState();
 
     const isActiveReconnect = () => !this.disposed && this.reconnectCtl === ctl && !ctl.cancelled;
 
@@ -641,7 +655,9 @@ export class SessionController {
       this.transport = null;
       if (keepGameMounted) {
         this.localRecovery = 'promoting';
-        this.emitState();
+        if (!this.gameSnapshot?.state) {
+          this.emitState();
+        }
       }
       this.promoteToHost(session);
     };
@@ -678,6 +694,7 @@ export class SessionController {
         this.deps.buildRelayWsUrl(session.relayHost, session.relayPort),
       );
       this.transport = transport;
+      this.emitState();
       let settled = false;
       let syncingGame = false;
 
@@ -887,19 +904,15 @@ export class SessionController {
       isLocalSessionMode(mode) &&
       this.screen.type === 'game';
 
-    if (keepGameMounted) {
-      this.connectGeneration += 1;
-      this.clearConnectTimeout();
-      this.transport?.stop();
-      this.transport = null;
-      this.myPeerId = null;
-      this.lobbyPlayers = [];
-      this.lobbyError = null;
-      this.localRecovery = 'promoting';
-      this.peerConnectionStatus = 'remote-disconnected';
-    } else {
-      this.disconnect();
-    }
+    this.connectGeneration += 1;
+    this.clearConnectTimeout();
+    this.transport?.stop();
+    this.transport = null;
+    this.myPeerId = null;
+    this.lobbyPlayers = [];
+    this.lobbyError = null;
+    this.localRecovery = keepGameMounted ? 'promoting' : 'none';
+    this.peerConnectionStatus = keepGameMounted ? 'remote-disconnected' : 'connected';
 
     const attemptGen = this.connectGeneration;
     const isCancelled = () =>
@@ -918,7 +931,6 @@ export class SessionController {
     if (this.deps.persistence.enabled) void this.deps.persistence.clearSession();
     this.lobbyError = null;
     this.joinError = null;
-    if (!keepGameMounted) this.peerConnectionStatus = 'connected';
 
     let roomCode = action !== 'create' ? action.join : 0;
     let roomAuthority = options.authority ?? null;
@@ -926,7 +938,6 @@ export class SessionController {
     if (action === 'create' && !keepGameMounted) {
       this.screen = { type: 'lobby', roomCode: 0, isHost: true };
     }
-    this.emitState();
 
     const transport = this.deps.createProvider(
       mode,
@@ -934,6 +945,7 @@ export class SessionController {
       this.deps.buildRelayWsUrl(relayHost, relayPort),
     );
     this.transport = transport;
+    this.emitState();
 
     let keptMountedGameUp = false;
     const abandonKeptMountedRecovery = (message: string): boolean => {
@@ -1327,11 +1339,11 @@ export class SessionController {
   }
 
   private emitState(): void {
-    this.snapshot = this.buildSnapshot();
+    const snapshot = this.getState();
     for (const listener of this.stateListeners) {
       listener();
     }
-    this.emit({ type: 'state-changed', state: this.snapshot });
+    this.emit({ type: 'state-changed', state: snapshot });
   }
 
   private emit(event: SessionControllerEvent): void {
