@@ -7,7 +7,7 @@ import { createInitialState } from '../src/reducer.js';
 import { buildServerOptions, validateResumeState } from '../src/gameSetup.js';
 import type { GameState } from '../src/types.js';
 import { STARTER_GAME } from '../data/starterGame.js';
-import { Room, RoomPlayer, RoomServerTransport } from './room.js';
+import { Room, RoomServerTransport } from './room.js';
 
 /** How long an in-progress room survives with zero players connected. */
 const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
@@ -137,7 +137,7 @@ function lookupFullGame(gameNumber: number): FullGameData | null {
       season: seasonNumber,
       round1: game.round1,
       round2: game.round2,
-      final: game.final,
+      ...(game.final ? { final: game.final } : {}),
     };
   } catch {
     return null;
@@ -237,7 +237,7 @@ function startServer(portIndex: number): void {
     }
 
     const match = req.url?.match(/^\/game-info\/(\d+)$/);
-    if (match) {
+    if (match?.[1]) {
       const gameNumber = parseInt(match[1], 10);
       const info = lookupGame(gameNumber);
       res.writeHead(info ? 200 : 404, { 'Content-Type': 'application/json' });
@@ -415,7 +415,6 @@ function startServer(portIndex: number): void {
             msg.textToSpeechEnabled === true,
             typeof msg.buzzPenaltyEnabled === 'boolean' ? msg.buzzPenaltyEnabled : undefined,
           );
-          serverOptions.hostPeerId = room.hostPeerId;
 
           room.phase = 'playing';
           room.gameData = gameData ?? null;
@@ -437,7 +436,10 @@ function startServer(portIndex: number): void {
             serverOptions.initialState = init;
           }
 
-          createServer(serverTransport, playerNames, serverOptions);
+          createServer(serverTransport, playerNames, {
+            ...serverOptions,
+            hostPeerId: room.hostPeerId,
+          });
 
           const serverPeerId = 'server';
           console.log(`  Room ${roomCode} game ${resumeState ? 'resumed' : 'started'} (game #${gameId ?? 'demo'})`);

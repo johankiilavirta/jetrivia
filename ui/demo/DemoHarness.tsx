@@ -33,8 +33,6 @@ const PHASE_TIMERS: Partial<Record<GameStatus, { ms: number; action: Action }>> 
  *  wager and answer phases (mirrors NetworkedGame). */
 const FINAL_ANSWER_MS = 30000;
 
-type DemoScreen = 'board' | 'clue' | 'long-clue' | 'judge' | 'final-wager';
-
 function initialStateFor(screen: string | undefined): GameState {
   const clue = getClueContent(0);
   switch (screen) {
@@ -100,7 +98,7 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
   const selectedCellRef = useRef<{ clueId: number; rect: CellRect } | null>(null);
   // Deadlines (epoch ms) for the current phase window and the local player's
   // shared answer window — they drive the activation lights' drain.
-  const [phaseDeadline, setPhaseDeadline] = useState<number | null>(null);
+  const [_phaseDeadline, setPhaseDeadline] = useState<number | null>(null);
   // Persists through BUZZ_OPEN → ANSWERING so post-buzz lights share the deadline.
   const buzzWindowDeadlineRef = useRef<number | null>(null);
   const dispatch = (action: Action) => setState(s => reducer(s, action));

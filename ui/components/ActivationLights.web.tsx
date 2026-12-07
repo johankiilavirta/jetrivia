@@ -49,7 +49,7 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
       band.style.opacity = '0';
       return;
     }
-    const { deadline, durationMs, flash } = win;
+    const { deadline, flash } = win;
 
     band.style.transition = 'none';
     band.style.opacity = '1';

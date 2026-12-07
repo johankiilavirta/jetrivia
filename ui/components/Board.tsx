@@ -150,7 +150,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
     }
     return delays;
   // colCount included: if it changes (board swap), recompute delays for new size.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardAnimKey, colCount]);
 
   let valueFontSize: number | undefined;

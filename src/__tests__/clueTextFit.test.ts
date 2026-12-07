@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   clueHeightAvailableForReveal,
   clueLineHeight,
-  DEFAULT_CLUE_FONT_SIZE,
   initialClueFontSearch,
   MIN_CLUE_FONT_SIZE,
   nextClueFontSearch,

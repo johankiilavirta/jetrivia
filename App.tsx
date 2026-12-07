@@ -50,7 +50,6 @@ import {
   type PreferredConnectionMode,
 } from './app/sessionStore';
 import { buildGameKey, computeWinnerNames, isOngoingMatch, loadMatchHistory, matchBelongsToPlayer, recordMatch, recordOngoingMatch, type MatchResult } from './app/matchHistory';
-import { SettingsScreen } from './ui/screens/SettingsScreen';
 import { MatchHistoryScreen } from './ui/screens/MatchHistoryScreen';
 import { colors } from './ui/theme/tokens';
 import {
@@ -294,7 +293,7 @@ export default function App() {
   }, [screen, transitionAnim]);
 
   // RESUME GAME is offered when an unfinished snapshot is saved on device.
-  const [resumeAvailable, setResumeAvailable] = useState(false);
+  const [_resumeAvailable, setResumeAvailable] = useState(false);
   const screenRef = useRef(screen);
   screenRef.current = screen;
   /** The live session (room + relay address) while on the game screen. */

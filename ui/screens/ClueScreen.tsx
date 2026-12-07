@@ -37,7 +37,6 @@ import {
 import {
   clueHeightAvailableForReveal,
   clueLineHeight,
-  DEFAULT_CLUE_FONT_SIZE,
   initialClueFontSearch,
   nextClueFontSearch,
   REVEAL_ANSWER_GAP,

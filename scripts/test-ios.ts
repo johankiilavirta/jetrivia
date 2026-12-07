@@ -45,24 +45,35 @@ function shutdown(): void {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
+interface SimDevice {
+  name: string;
+  udid: string;
+  state: string;
+}
+
+interface SimctlDevicesOutput {
+  devices: Record<string, SimDevice[]>;
+}
+
 // Wait a bit for the bundler to start, then open URL on booted simulators
 setTimeout(() => {
   try {
     const devicesOutput = execSync('xcrun simctl list devices available --json', { encoding: 'utf8' });
-    const parsed = JSON.parse(devicesOutput);
-    const devices = Object.values(parsed.devices).flat() as any[];
-    
+    const parsed = JSON.parse(devicesOutput) as SimctlDevicesOutput;
+    const devices = Object.values(parsed.devices).flat();
+
     let booted = devices.filter(d => d.state === 'Booted' || d.state === 'booted');
-    
+
     if (booted.length < 2) {
       console.log(`\n[!] Only ${booted.length} simulator(s) booted. Booting up to 2 iPhone simulators automatically...\n`);
       const toBoot = devices.filter(d => (d.state === 'Shutdown' || d.state === 'shutdown') && d.name.includes('iPhone')).slice(0, 2 - booted.length);
       for (const d of toBoot) {
         console.log(`   Booting ${d.name}...`);
-        try { execSync(`xcrun simctl boot ${d.udid}`); } catch (e) { /* ignore */ }
+        try { execSync(`xcrun simctl boot ${d.udid}`); } catch { /* ignore */ }
       }
       const newOutput = execSync('xcrun simctl list devices available --json', { encoding: 'utf8' });
-      booted = (Object.values(JSON.parse(newOutput).devices).flat() as any[]).filter(d => d.state === 'Booted' || d.state === 'booted');
+      const reparsed = JSON.parse(newOutput) as SimctlDevicesOutput;
+      booted = Object.values(reparsed.devices).flat().filter(d => d.state === 'Booted' || d.state === 'booted');
     }
 
     const expUrl = `exp://${localIp}:8081`;

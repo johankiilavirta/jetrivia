@@ -8,7 +8,7 @@ export function createInitialState(
 ): GameState {
   const players: Record<string, Player> = {};
   for (const name of playerNames) {
-    let id = name.trim().toLowerCase().replace(/\s+/g, '-') || 'player';
+    const id = name.trim().toLowerCase().replace(/\s+/g, '-') || 'player';
     let suffix = '';
     let counter = 1;
     while (players[id + suffix]) {

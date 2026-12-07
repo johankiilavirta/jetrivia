@@ -8,7 +8,7 @@ import type { Action, ActiveClue, GameState, GameStatus } from '../../src/types'
 import type { CellRect } from '../components/BoardCell';
 import { CategoryIntro } from '../components/CategoryIntro';
 import { ExpandingClueOverlay } from '../components/ExpandingClueOverlay';
-import { PLAYER_BAR_HEIGHT, PlayerHeader } from '../components/PlayerHeader';
+import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { JudgementTray } from '../components/JudgementTray';
 import { UndoRedoSwipe } from '../components/UndoRedoSwipe';
 import { demoBoard } from '../fixtures/board';
@@ -19,6 +19,11 @@ import type { MatchResult } from '../../app/matchHistory';
 import type { SessionMode } from '../../app/sessionProvider';
 import { triggerBuzzFeedback } from '../../app/buzzFeedback';
 import { lookupSpokenText } from '../../app/ttsCache';
+import { InGameSettingsScreen } from '../screens/InGameSettingsScreen';
+import { ChooseClueScreen } from '../screens/ChooseClueScreen';
+import { ScoreChart } from '../components/ScoreChart';
+import { ClueScreen } from '../screens/ClueScreen';
+import { colors, type as typeTokens } from '../theme/tokens';
 
 // Lazily resolved best-quality English voice (Premium > Enhanced > default).
 let bestVoicePromise: Promise<string | undefined> | null = null;
@@ -40,11 +45,6 @@ async function getBestEnglishVoice(): Promise<string | undefined> {
   }
   return bestVoicePromise;
 }
-import { InGameSettingsScreen } from '../screens/InGameSettingsScreen';
-import { ChooseClueScreen } from '../screens/ChooseClueScreen';
-import { ScoreChart } from '../components/ScoreChart';
-import { ClueScreen } from '../screens/ClueScreen';
-import { colors, type as typeTokens } from '../theme/tokens';
 
 interface NetworkedGameProps {
   transport: Transport;
@@ -101,7 +101,7 @@ const EARLY_BUZZ_PENALTY_MS = 250;
 
 
 
-export function NetworkedGame({ transport, serverPeerId, initialState, boardData, peerConnectionStatus = 'connected', localIsHost = false, localRecovery = 'none', roomCode, relayHost, relayPort, onLeave, onKickPlayer, onNewGame, onJoinGame, onBoardVisible, playerName, onNameChange, relayHostSetting, onRelayHostChange, relayPortSetting, onRelayPortChange, animationsEnabled = true, vibrationEnabled = false, onVibrationChange, textToSpeechEnabled = false, onTextToSpeechChange, onAnimationsChange, visibleCategories = 6, onVisibleCategoriesChange, isResume, recentMatches, sessionMode }: NetworkedGameProps) {
+export function NetworkedGame({ transport, serverPeerId, initialState, boardData, peerConnectionStatus = 'connected', localIsHost = false, localRecovery = 'none', roomCode, relayHost, relayPort, onLeave, onKickPlayer, onNewGame, onBoardVisible, playerName, onNameChange, relayHostSetting, onRelayHostChange, relayPortSetting, onRelayPortChange, animationsEnabled = true, vibrationEnabled = false, onVibrationChange, textToSpeechEnabled = false, onTextToSpeechChange, onAnimationsChange, visibleCategories = 6, onVisibleCategoriesChange, isResume, recentMatches, sessionMode }: NetworkedGameProps) {
   // createClient is called in App.tsx before this component mounts, so
   // STATE_UPDATE messages are never lost. App.tsx passes the latest state
   // down as initialState (updated on every STATE_UPDATE from the server).
@@ -617,7 +617,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
       durationMs: isFinal ? 30000 : PHASE_TIMERS.BUZZ_OPEN!.ms,
       flash: true,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState?.status]);
 
   // Answers echo locally the instant a key lands; SET_ANSWER still syncs
@@ -665,8 +664,38 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     if (gameState?.status === 'FINAL_ANSWER') setLocalEcho(null);
   }, [gameState?.status]);
 
+  // ── Swipe-up to open settings ─────────────────────────────────────────────
+  // Declared before the connecting early return so hook order stays stable.
+  const settingsDisabled = !gameState || !playerId || !!gameState.activeClue || gameState.status === 'GAME_OVER';
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    const handler = (e: KeyboardEvent) => {
+      if (settingsDisabled) return;
+      if (!settingsOpenRef.current && (e.key === 'm' || e.key === 'M' || e.key === 'ArrowUp')) {
+        if (e.key === 'ArrowUp') e.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [settingsDisabled]);
+
+  const swipeUpResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) =>
+      !settingsDisabled && !settingsOpenRef.current &&
+      g.dy < -12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+    onPanResponderRelease: (_e, g) => {
+      if (!settingsDisabled && !settingsOpenRef.current && -g.dy > 60) {
+        setSettingsOpen(true);
+      }
+    },
+    onPanResponderTerminate: () => {},
+  }), [settingsDisabled]);
+
   if (!gameState || !playerId) {
-    console.log('Stuck on connecting! gameState:', !!gameState, 'playerId:', playerId);
     return (
       <View style={styles.connecting}>
         <Text style={styles.connectingText}>Connecting...</Text>
@@ -737,37 +766,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     });
   };
   yKeyHandlerRef.current = skipToLastClue;
-
-  // ── Swipe-up to open settings ─────────────────────────────────────────────
-  const settingsDisabled = !!gameState.activeClue || gameState.status === 'GAME_OVER';
-  const settingsOpenRef = useRef(settingsOpen);
-  settingsOpenRef.current = settingsOpen;
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      if (settingsDisabled) return;
-      if (!settingsOpenRef.current && (e.key === 'm' || e.key === 'M' || e.key === 'ArrowUp')) {
-        if (e.key === 'ArrowUp') e.preventDefault();
-        setSettingsOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [settingsDisabled]);
-
-  const swipeUpResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) =>
-      !settingsDisabled && !settingsOpenRef.current &&
-      g.dy < -12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
-    onPanResponderRelease: (_e, g) => {
-      if (!settingsDisabled && !settingsOpenRef.current && -g.dy > 60) {
-        setSettingsOpen(true);
-      }
-    },
-    onPanResponderTerminate: () => {},
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [settingsDisabled]);
 
   // Names for the fly-by: categories beyond visibleCategories are reserve
   // categories (marked " *") that will backfill as columns clear.

@@ -889,7 +889,7 @@ describe('buzz stats', () => {
 
   it('treats missing counters on a legacy player as zero', () => {
     let state = createInitialState(['Alice', 'Bob']);
-    const { buzzCount, firstBuzzCount, reactionMsTotal, ...legacyAlice } = state.players['alice']!;
+    const { buzzCount: _buzzCount, firstBuzzCount: _firstBuzzCount, reactionMsTotal: _reactionMsTotal, ...legacyAlice } = state.players['alice']!;
     state = { ...state, players: { ...state.players, alice: legacyAlice as Player } };
 
     state = openClue(state, 'alice');

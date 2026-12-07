@@ -98,7 +98,7 @@ interface LobbySlotBugProps {
   onKick: () => void;
 }
 
-function LobbySlotBug({ player, slotIndex, localIsHost, settingsOpen, onSettings, onKick }: LobbySlotBugProps) {
+function LobbySlotBug({ player, slotIndex, localIsHost, onSettings, onKick }: LobbySlotBugProps) {
   const isHostSlot = slotIndex === 0;
   const filled = player != null;
   const canKick = !isHostSlot && localIsHost && filled;
@@ -281,8 +281,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const { width, height } = useWindowDimensions();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showRound1, setShowRound1] = useState(false);
-  const [showRound2, setShowRound2] = useState(false);
   const [round1Categories, setRound1Categories] = useState<{ name: string; clueCount: number }[] | null>(null);
   const [round2Categories, setRound2Categories] = useState<{ name: string; clueCount: number }[] | null>(null);
   const [airDate, setAirDate] = useState<string | null>(null);
