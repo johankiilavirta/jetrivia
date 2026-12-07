@@ -131,7 +131,7 @@ export default function App() {
     playerId: string | null;
     canUndo?: boolean;
     canRedo?: boolean;
-    clueReceivedAt?: number | null;
+    buzzWindowReceivedAt?: number | null;
   } | null>(null);
   const [boardData, setBoardData] = useState<GameData | null>(null);
   const boardDataRef = useRef<GameData | null>(null);
@@ -232,14 +232,14 @@ export default function App() {
     pid: string | null,
     cu?: boolean,
     cr?: boolean,
-    clueReceivedAt?: number | null,
+    buzzWindowReceivedAt?: number | null,
   ) => {
     setInitialGameState({
       state,
       playerId: pid,
       ...(cu != null ? { canUndo: cu } : {}),
       ...(cr != null ? { canRedo: cr } : {}),
-      ...(clueReceivedAt !== undefined ? { clueReceivedAt } : {}),
+      ...(buzzWindowReceivedAt !== undefined ? { buzzWindowReceivedAt } : {}),
     });
     if (!PERSISTENCE_ENABLED) return;
     const localPlayerName =
@@ -549,7 +549,7 @@ export default function App() {
               ctl.timer = null;
               retry();
             }, CONNECTION_TIMEOUT_MS);
-            createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
+            createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
               const firstUpdate = !gameMounted;
               if (firstUpdate) {
                 // Ignore a late snapshot from an attempt that already timed
@@ -563,7 +563,7 @@ export default function App() {
                 sessionRef.current = joinedSession;
                 if (persistenceStartedRef.current) void saveSession(joinedSession);
               }
-              handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+              handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
               if (firstUpdate) {
                 setScreen(gameScreen);
                 if (keepGameMounted) {
@@ -865,8 +865,8 @@ export default function App() {
             isResume: !!msg.isResume,
           };
           let gameMounted = false;
-          createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
-            handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
+            handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
             // Mount the game screen only once the first STATE_UPDATE is in,
             // so NetworkedGame's mount-time animation decisions (category
             // intro, DJ board flash) always see the real game state instead
@@ -1093,8 +1093,8 @@ export default function App() {
           break;
         }
         case 'game-started': {
-          createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
-            handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
+            handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
           });
           const board = (msg.board as GameData) ?? null;
           setBoardData(board);

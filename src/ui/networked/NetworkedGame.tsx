@@ -34,7 +34,7 @@ interface NetworkedGameProps {
     playerId: string | null;
     canUndo?: boolean;
     canRedo?: boolean;
-    clueReceivedAt?: number | null;
+    buzzWindowReceivedAt?: number | null;
   } | null;
   boardData?: GameData | null;
   peerConnectionStatus?: 'connected' | 'remote-disconnected' | 'local-disconnected';
@@ -210,7 +210,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   } = useBuzzAndAnswer({
     gameState,
     playerId,
-    clueReceivedAt: initialState?.clueReceivedAt,
+    buzzWindowReceivedAt: initialState?.buzzWindowReceivedAt,
     recoveringLocally,
     dispatch,
   });
