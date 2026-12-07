@@ -65,8 +65,8 @@ function initialStateFor(screen: string | undefined): GameState {
         // Both players buzzed, so judging the first answer wrong hands the
         // stand (and the bottom highlight) to the second buzzer.
         buzzes: [
-          { playerId: LOCAL_PLAYER_ID, answer: 'MEZCAL', locked: true },
-          { playerId: 'opponent', answer: 'TEQUILA', locked: true },
+          { playerId: LOCAL_PLAYER_ID, answer: 'MEZCAL', locked: true, reactionMs: 108 },
+          { playerId: 'opponent', answer: 'TEQUILA', locked: true, reactionMs: 194 },
         ],
       };
     case 'final-wager':

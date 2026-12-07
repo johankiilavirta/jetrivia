@@ -7,8 +7,8 @@ export interface GameClient {
   state: GameState | null;
   /** This client's player ID (null until assigned by server) */
   playerId: string | null;
-  /** Local monotonic time when this device received the active clue. */
-  clueReceivedAt: number | null;
+  /** Local monotonic time when this device observed BUZZ_OPEN for the active clue. */
+  buzzWindowReceivedAt: number | null;
 }
 
 /** A duration-safe local clock. Epoch clocks cannot be compared across
@@ -26,13 +26,13 @@ export function createClient(
     playerId: string | null,
     canUndo?: boolean,
     canRedo?: boolean,
-    clueReceivedAt?: number | null,
+    buzzWindowReceivedAt?: number | null,
   ) => void,
 ): GameClient {
   const client: GameClient = {
     state: null,
     playerId: null,
-    clueReceivedAt: null,
+    buzzWindowReceivedAt: null,
   };
 
   // ANSWER_UPDATE deltas don't carry undo flags (typing is transient and
@@ -59,16 +59,18 @@ export function createClient(
 
     if (parsed.type === 'STATE_UPDATE' && parsed.state) {
       const previousClueId = client.state?.activeClue?.id ?? null;
+      const previousStatus = client.state?.status ?? null;
       const incomingClueId = parsed.state.activeClue?.id ?? null;
-      if (incomingClueId == null) {
-        client.clueReceivedAt = null;
-      } else if (incomingClueId !== previousClueId) {
-        // A reconnect directly into BUZZ_OPEN must not receive a near-zero
-        // elapsed time. Without the original receipt event it safely falls
-        // back to server-arrival ordering for this clue.
-        client.clueReceivedAt = parsed.state.status === 'CLUE_READING'
-          ? monotonicNowMs()
-          : null;
+      const incomingStatus = parsed.state.status;
+      if (incomingClueId == null || incomingStatus !== 'BUZZ_OPEN') {
+        client.buzzWindowReceivedAt = null;
+      } else if (incomingClueId === previousClueId && previousStatus === 'CLUE_READING') {
+        // Only record a live CLUE_READING -> BUZZ_OPEN transition for the same
+        // clue. A reconnect directly into BUZZ_OPEN must not receive a near-zero
+        // reaction time; leaving this null falls back to server-measured timing.
+        client.buzzWindowReceivedAt = monotonicNowMs();
+      } else if (incomingClueId !== previousClueId || previousStatus !== 'BUZZ_OPEN') {
+        client.buzzWindowReceivedAt = null;
       }
       client.state = parsed.state;
       client.playerId = parsed.playerId ?? null;
@@ -79,7 +81,7 @@ export function createClient(
         client.playerId,
         parsed.canUndo,
         parsed.canRedo,
-        client.clueReceivedAt,
+        client.buzzWindowReceivedAt,
       );
       return;
     }
@@ -102,7 +104,7 @@ export function createClient(
         client.playerId,
         lastCanUndo,
         lastCanRedo,
-        client.clueReceivedAt,
+        client.buzzWindowReceivedAt,
       );
     }
   });

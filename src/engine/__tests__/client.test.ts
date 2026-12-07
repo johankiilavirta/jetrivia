@@ -59,22 +59,59 @@ describe('GameClient', () => {
     expect(client2.state!.status).toBe('CLUE_READING');
   });
 
-  it('records when this device receives a new clue', () => {
+  it('records when this device observes BUZZ_OPEN after CLUE_READING', () => {
+    const { timer, fire } = createMockTimer();
     const host = new MockTransport('host');
-    createServer(host, ['Alice', 'Bob']);
+    createServer(host, ['Alice', 'Bob'], { timer });
 
     const p1 = new MockTransport('player1');
+    const p2 = new MockTransport('player2');
     const onUpdate = vi.fn();
     const client = createClient(p1, onUpdate);
     MockTransport.link(host, p1);
+    MockTransport.link(host, p2);
 
     sendAction(p1, 'host', {
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'Science', text: 'Q', answer: 'A', value: 200 },
     });
+    expect(client.buzzWindowReceivedAt).toBeNull();
 
-    expect(client.clueReceivedAt).not.toBeNull();
-    expect(onUpdate.mock.calls.at(-1)?.[4]).toBe(client.clueReceivedAt);
+    fire(); // CLUE_READING -> BUZZ_OPEN
+    const openedAt = client.buzzWindowReceivedAt;
+    expect(openedAt).not.toBeNull();
+    expect(onUpdate.mock.calls.at(-1)?.[4]).toBe(openedAt);
+
+    // Another player buzzing while the window stays open keeps the same timestamp.
+    sendAction(p2, 'host', { type: 'BUZZ' });
+    expect(client.buzzWindowReceivedAt).toBe(openedAt);
+
+    // Leaving BUZZ_OPEN clears it.
+    sendAction(p1, 'host', { type: 'BUZZ' });
+    expect(client.state!.status).toBe('ANSWERING');
+    expect(client.buzzWindowReceivedAt).toBeNull();
+  });
+
+  it('leaves buzzWindowReceivedAt null when connecting directly into BUZZ_OPEN', () => {
+    const p1 = new MockTransport('player1');
+    const server = new MockTransport('server');
+    const onUpdate = vi.fn();
+    const client = createClient(p1, onUpdate);
+    MockTransport.link(p1, server);
+
+    let state = createInitialState(['Alice', 'Bob'], 6);
+    state = reducer(state, {
+      type: 'SELECT_CLUE',
+      playerId: 'alice',
+      clue: { id: 1, category: 'Science', text: 'Q', answer: 'A', value: 200 },
+    });
+    state = reducer(state, { type: 'BUZZER_OPEN' });
+
+    server.send('player1', JSON.stringify({ type: 'STATE_UPDATE', state, playerId: 'alice' }));
+
+    expect(client.state!.status).toBe('BUZZ_OPEN');
+    expect(client.buzzWindowReceivedAt).toBeNull();
+    expect(onUpdate.mock.calls.at(-1)?.[4]).toBeNull();
   });
 
   it('sendAction sends to server', () => {

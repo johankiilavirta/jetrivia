@@ -83,12 +83,15 @@ export interface SelectClueAction {
 export interface BuzzAction {
   type: 'BUZZ';
   playerId: string;
-  /** Elapsed time from this client receiving the active clue to its tap.
-   *  The server validates this against its own elapsed time and uses it to
-   *  remove transport latency from buzz ordering. */
+  /** Elapsed time from this client receiving BUZZ_OPEN to its tap.
+   *  The server caps this against its own elapsed time and uses it for both
+   *  latency-neutral buzz ordering and the recorded reactionMs. */
+  buzzReactionMs?: number;
+  /** Legacy elapsed time from this client receiving the active clue to its
+   *  tap, retained as a fallback for older clients that omit buzzReactionMs. */
   buzzElapsedMs?: number;
-  /** Time from the buzz window opening to this buzz, stamped by the
-   *  server (client-sent values are overwritten). */
+  /** Latency-normalized time from the buzz window opening to this buzz,
+   *  stamped by the server (client-sent values are always overwritten). */
   reactionMs?: number;
   /** Server-only insertion point after latency-normalized ordering.
    *  Client-sent values are always overwritten. */

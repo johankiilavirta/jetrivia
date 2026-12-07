@@ -55,7 +55,7 @@ export interface SessionGameSnapshot {
   playerId: string | null;
   canUndo?: boolean;
   canRedo?: boolean;
-  clueReceivedAt?: number | null;
+  buzzWindowReceivedAt?: number | null;
 }
 
 export type SessionScreen =
@@ -425,9 +425,9 @@ export class SessionController {
           break;
         }
         case 'game-started': {
-          createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
+          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
             if (isStale()) return;
-            this.handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+            this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
           });
           const board = (msg.board as GameData) ?? null;
           this.boardData = board;
@@ -488,7 +488,7 @@ export class SessionController {
     pid: string | null,
     canUndo?: boolean,
     canRedo?: boolean,
-    clueReceivedAt?: number | null,
+    buzzWindowReceivedAt?: number | null,
   ): void {
     if (this.disposed) return;
     this.gameSnapshot = {
@@ -496,7 +496,7 @@ export class SessionController {
       playerId: pid,
       ...(canUndo != null ? { canUndo } : {}),
       ...(canRedo != null ? { canRedo } : {}),
-      ...(clueReceivedAt !== undefined ? { clueReceivedAt } : {}),
+      ...(buzzWindowReceivedAt !== undefined ? { buzzWindowReceivedAt } : {}),
     };
 
     const outcome = this.matchRecorder.recordStateUpdate({
@@ -783,7 +783,7 @@ export class SessionController {
               retry();
             }, this.timings.connectionTimeoutMs);
 
-            createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
+            createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
               if (this.disposed || this.transport !== transport) return;
               const firstUpdate = !gameMounted;
               if (firstUpdate) {
@@ -798,7 +798,7 @@ export class SessionController {
                   void this.deps.persistence.saveSession(joinedSession);
                 }
               }
-              this.handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+              this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
               if (firstUpdate) {
                 this.screen = gameScreen;
                 this.emitState();
@@ -1096,9 +1096,9 @@ export class SessionController {
             isResume: !!msg.isResume,
           };
           let gameMounted = false;
-          createClient(transport, (state, pid, cu, cr, clueReceivedAt) => {
+          createClient(transport, (state, pid, cu, cr, buzzWindowReceivedAt) => {
             if (isCancelled()) return;
-            this.handleStateUpdate(state, pid, cu, cr, clueReceivedAt);
+            this.handleStateUpdate(state, pid, cu, cr, buzzWindowReceivedAt);
             if (!gameMounted) {
               gameMounted = true;
               keptMountedGameUp = true;

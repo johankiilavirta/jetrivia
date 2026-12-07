@@ -17,7 +17,7 @@ export interface ActivationLightsWindow {
 export interface UseBuzzAndAnswerOptions {
   gameState: GameState | null;
   playerId: string | null;
-  clueReceivedAt: number | null | undefined;
+  buzzWindowReceivedAt: number | null | undefined;
   recoveringLocally: boolean;
   dispatch: (action: Action) => void;
 }
@@ -44,7 +44,7 @@ export interface BuzzAndAnswerState {
 export function useBuzzAndAnswer({
   gameState,
   playerId,
-  clueReceivedAt,
+  buzzWindowReceivedAt,
   recoveringLocally,
   dispatch,
 }: UseBuzzAndAnswerOptions): BuzzAndAnswerState {
@@ -118,10 +118,6 @@ export function useBuzzAndAnswer({
     ) return;
     if (earlyBuzzLockActive) return;
 
-    const buzzElapsedMs = clueReceivedAt != null
-      ? Math.max(0, monotonicNowMs() - clueReceivedAt)
-      : undefined;
-
     if (gameState?.status === 'CLUE_READING' && gameState.buzzPenaltyEnabled) {
       const lockedUntil = monotonicNowMs() + EARLY_BUZZ_PENALTY_MS;
       setLocalEarlyBuzz({ clueId: activeClueId, lockedUntil });
@@ -138,12 +134,14 @@ export function useBuzzAndAnswer({
         type: 'BUZZ',
         playerId,
         earlyAttempt: true,
-        ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
       });
       return;
     }
 
     if (gameState?.status !== 'BUZZ_OPEN') return;
+    const buzzReactionMs = buzzWindowReceivedAt != null
+      ? Math.max(0, monotonicNowMs() - buzzWindowReceivedAt)
+      : undefined;
     // A penalized player waits for server confirmation instead of raising
     // an optimistic keyboard that the authoritative lock might reject.
     if (localEarlyBuzz?.clueId !== activeClueId) {
@@ -152,11 +150,11 @@ export function useBuzzAndAnswer({
     dispatch({
       type: 'BUZZ',
       playerId,
-      ...(buzzElapsedMs != null ? { buzzElapsedMs } : {}),
+      ...(buzzReactionMs != null ? { buzzReactionMs } : {}),
     });
   }, [
     activeClueId,
-    clueReceivedAt,
+    buzzWindowReceivedAt,
     dispatch,
     earlyBuzzLockActive,
     gameState?.buzzPenaltyEnabled,
