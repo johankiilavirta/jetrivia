@@ -12,7 +12,7 @@ module.exports = {
   userInterfaceStyle: 'dark',
   backgroundColor: '#0D0D0D',
   splash: {
-    image: './assets/splash-icon.png',
+    image: './assets/icon.png',
     resizeMode: 'contain',
     backgroundColor: '#0D0D0D',
   },
@@ -26,16 +26,10 @@ module.exports = {
     },
   },
   android: {
-    adaptiveIcon: {
-      backgroundColor: '#0D0D0D',
-      foregroundImage: './assets/android-icon-foreground.png',
-      backgroundImage: './assets/android-icon-background.png',
-      monochromeImage: './assets/android-icon-monochrome.png',
-    },
     predictiveBackGestureEnabled: false,
   },
   web: {
-    favicon: './assets/favicon.png',
+    favicon: './assets/icon.png',
   },
   plugins: [
     'expo-font',
