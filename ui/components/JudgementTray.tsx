@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AutoFitText } from './AutoFitText';
 import type { Player } from '../../src/types';
 import { colors, type as typeTokens } from '../theme/tokens';
 import { PLAYER_BLOCK_HEIGHT, sortLocalFirst } from './PlayerHeader';
@@ -139,15 +140,31 @@ function JudgementTab({
           },
         ]}
       >
-        <Text
-          style={[styles.answerText, !stand.answer && styles.answerEmpty]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.5}
-          allowFontScaling={false}
-        >
-          {stand.answer || 'NO ANSWER'}
-        </Text>
+        {Platform.OS === 'web' ? (
+          // react-native-web ignores adjustsFontSizeToFit and would truncate a
+          // long answer ("UNCERTAINTY PRINCI…"); fit it to one line instead.
+          <View style={styles.answerBox}>
+            <AutoFitText
+              style={[styles.answerTextFitted, !stand.answer && styles.answerEmpty]}
+              maxLines={1}
+              min={10.5}
+              max={21}
+              widthScale={0.85}
+            >
+              {stand.answer || 'NO ANSWER'}
+            </AutoFitText>
+          </View>
+        ) : (
+          <Text
+            style={[styles.answerText, !stand.answer && styles.answerEmpty]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+            allowFontScaling={false}
+          >
+            {stand.answer || 'NO ANSWER'}
+          </Text>
+        )}
         <JudgeButton
           type="pass"
           label={`Skip ${playerName}'s answer (no penalty)`}
@@ -251,6 +268,17 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: typeTokens.board,
     fontSize: 21,
+    color: colors.categoryText,
+    textAlign: 'center',
+    transform: [{ scaleX: 0.85 }],
+  },
+  answerBox: {
+    flex: 1,
+    alignSelf: 'stretch',
+  },
+  // answerText without flex: AutoFitText sizes it, and flex would collapse it.
+  answerTextFitted: {
+    fontFamily: typeTokens.board,
     color: colors.categoryText,
     textAlign: 'center',
     transform: [{ scaleX: 0.85 }],
