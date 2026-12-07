@@ -3,10 +3,20 @@ import { createInitialState } from '../reducer.js';
 import type { GameState } from '../types.js';
 import type { SessionAuthority } from '../../session/sessionAuthority';
 import {
+  DEFAULT_SESSION_TIMINGS,
   SessionController,
   type SessionControllerEvent,
   type SessionPersistenceStore,
 } from '../../session/sessionController';
+import { buildGameKey } from '../../session/matchKey';
+import {
+  CONNECTION_TIMEOUT_MS,
+  DEMOTION_PROMOTE_GRACE_MS,
+  LOCAL_CONNECTION_TIMEOUT_MS,
+  LOCAL_FAILOVER_PROMOTE_MS,
+  RECONNECT_RETRY_MS,
+  RETURNING_GUEST_PROMOTE_MS,
+} from '../../session/timings';
 import type {
   SessionControlMessage,
   SessionMode,
@@ -286,6 +296,85 @@ describe('SessionController', () => {
     expect(persistence.store.clearSession).toHaveBeenCalled();
     expect(persistence.store.clearSnapshot).toHaveBeenCalled();
     expect(persistence.store.recordMatch).toHaveBeenCalledTimes(1);
+    const recordedMatch = vi.mocked(persistence.store.recordMatch).mock.calls[0]![0];
+    expect(recordedMatch.gameKey).toBe('demo|alice|bob');
+    expect(recordedMatch.gameKey).toBe(
+      buildGameKey(null, [{ name: 'Alice' }, { name: 'Bob' }], 'Alice'),
+    );
+  });
+
+  it('uses canonical matchHistory gameKey format (local player first) for numbered games and matches shared timings', async () => {
+    expect(DEFAULT_SESSION_TIMINGS).toEqual({
+      connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
+      localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
+      reconnectRetryMs: RECONNECT_RETRY_MS,
+      localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
+      demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
+      returningGuestPromoteMs: RETURNING_GUEST_PROMOTE_MS,
+    });
+
+    const { controller, persistence } = makeController();
+    controller.connect('create', {
+      mode: 'bluetooth',
+      playerName: 'Alice',
+      relayHost: 'localhost',
+      relayPort: '8787',
+    });
+    await flushMicrotasks();
+    const p = providers[0]!;
+    p.emitControl({ type: 'room-created', roomCode: 247, roomId: 'room-42', epoch: 1, leaderId: 'leader-a' });
+    p.emitControl({
+      type: 'game-started',
+      serverPeerId: 'server',
+      board: { gameNumber: 42, airDate: '2024-01-01', round1: [], round2: [] },
+      roomId: 'room-42',
+      epoch: 1,
+      leaderId: 'leader-a',
+    });
+    p.emitStateUpdate(createInitialState(['Bob', 'Alice']), 'alice');
+    await flushMicrotasks();
+
+    const ongoing = vi.mocked(persistence.store.recordOngoingMatch).mock.calls[0]![0];
+    expect(ongoing.gameKey).toBe('42|alice|bob');
+    expect(ongoing.gameKey).toBe(
+      buildGameKey(42, [{ name: 'Bob' }, { name: 'Alice' }], 'Alice'),
+    );
+  });
+
+  it('reconnectReturningGuest waits RETURNING_GUEST_PROMOTE_MS (8s) before promoting a stale snapshot', async () => {
+    const snapshot: SavedSnapshot = {
+      state: createInitialState(['Alice', 'Bob']),
+      board: null,
+      mode: 'bluetooth',
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    };
+    const { controller } = makeController(createMemoryPersistence(snapshot));
+    const savedSession: SavedSession = {
+      mode: 'bluetooth',
+      roomCode: 247,
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      roomId: 'room-1',
+      epoch: 2,
+      leaderId: 'leader-a',
+      isHost: false,
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    };
+    controller.reconnectReturningGuest(savedSession);
+    await flushMicrotasks();
+
+    vi.advanceTimersByTime(RETURNING_GUEST_PROMOTE_MS - 1000);
+    await flushMicrotasks();
+    expect(providers.every(p => p.role === 'guest')).toBe(true);
+
+    vi.advanceTimersByTime(1000);
+    await flushMicrotasks();
+    expect(providers[providers.length - 1]!.role).toBe('host');
   });
 
   it('times out a join attempt when no room response arrives', async () => {

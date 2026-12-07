@@ -12,6 +12,15 @@ import { createClient } from '../engine/client';
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
 import type { MatchPlayerResult, MatchResult } from './matchHistory';
+import { buildGameKey, computeWinnerNames } from './matchKey';
+import {
+  CONNECTION_TIMEOUT_MS,
+  DEMOTION_PROMOTE_GRACE_MS,
+  LOCAL_CONNECTION_TIMEOUT_MS,
+  LOCAL_FAILOVER_PROMOTE_MS,
+  RECONNECT_RETRY_MS,
+  RETURNING_GUEST_PROMOTE_MS,
+} from './timings';
 import {
   authorityFromMessage,
   createLeaderId,
@@ -61,14 +70,16 @@ export interface SessionTimings {
   reconnectRetryMs: number;
   localFailoverPromoteMs: number;
   demotionPromoteGraceMs: number;
+  returningGuestPromoteMs: number;
 }
 
 export const DEFAULT_SESSION_TIMINGS: SessionTimings = {
-  connectionTimeoutMs: 7000,
-  localConnectionTimeoutMs: 3000,
-  reconnectRetryMs: 3000,
-  localFailoverPromoteMs: 0,
-  demotionPromoteGraceMs: 6000,
+  connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
+  localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
+  reconnectRetryMs: RECONNECT_RETRY_MS,
+  localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
+  demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
+  returningGuestPromoteMs: RETURNING_GUEST_PROMOTE_MS,
 };
 
 export interface SessionPersistenceStore {
@@ -156,22 +167,6 @@ interface ReconnectControl {
   cancelled: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   promoteTimer: ReturnType<typeof setTimeout> | null;
-}
-
-function buildGameKey(
-  gameNumber: number | null,
-  players: { name: string }[],
-  localPlayerName?: string,
-): string {
-  const names = players.map(p => p.name.trim().toLowerCase()).sort().join(',');
-  const local = localPlayerName?.trim().toLowerCase() ?? '';
-  return `${gameNumber ?? 'none'}|${names}|${local}`;
-}
-
-function computeWinnerNames(players: { name: string; score: number }[]): string[] {
-  if (players.length === 0) return [];
-  const top = Math.max(...players.map(p => p.score));
-  return players.filter(p => p.score === top).map(p => p.name);
 }
 
 export class SessionController {
@@ -440,6 +435,21 @@ export class SessionController {
     }
     this.peerConnectionStatus = 'remote-disconnected';
     this.emitState();
+  }
+
+  /**
+   * Rejoin a possibly-live room after app relaunch or waking from an iOS
+   * background freeze. Uses `returningGuestPromoteMs` (8s) so a stale
+   * snapshot never insta-promotes over a still-live host.
+   */
+  reconnectReturningGuest(
+    session: SavedSession,
+    options: Omit<SessionReconnectOptions, 'promoteDelayMs'> = {},
+  ): void {
+    this.reconnect(session, {
+      ...options,
+      promoteDelayMs: this.timings.returningGuestPromoteMs,
+    });
   }
 
   reconnect(session: SavedSession, options: SessionReconnectOptions = {}): void {
