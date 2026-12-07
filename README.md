@@ -6,11 +6,11 @@ iPhone/web app for Jeopardy-inspired trivia games through local Bluetooth or thr
 
 - **Play nearby or online:** phones connect directly over Bluetooth or Apple Multipeer Connectivity with no Wi-Fi, or over the internet from anywhere
 - **Automatic reconnection and host failover** for peer-to-peer Bluetooth games
-- **Fair buzzer:** the fastest tap wins no matter whose phone is hosting or how laggy the connection is. Buzzing early locks you out briefly, and each buzz shows its reaction time
-- **Swipe to undo/redo** any judging call
+- **Fair buzzer with no network penalty:** on local connections the fastest tap wins, whichever phone is hosting. Buzzing early locks you out briefly, and each buzz shows its reaction time
+- **Every game action can be undone and redone** by swiping right and left
 - **Upload your own question bank** as JSON ([format](QUESTION_FILES.md)); one original game is built in
-- **Clues read aloud** with text-to-speech
-- **Local match history** with score charts
+- **Clues can be read aloud** with text-to-speech, and the buzzer opens when the reading ends
+- **Local match history** with charts of score over time
 
 React Native · Expo · TypeScript · Swift · 330+ tests
 
