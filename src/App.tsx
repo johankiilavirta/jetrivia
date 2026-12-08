@@ -1,8 +1,9 @@
-import { Anton_400Regular } from '@expo-google-fonts/anton';
-import { Oswald_500Medium, Oswald_700Bold } from '@expo-google-fonts/oswald';
+import { Anton_400Regular } from '@expo-google-fonts/anton/400Regular';
+import { Oswald_500Medium } from '@expo-google-fonts/oswald/500Medium';
+import { Oswald_700Bold } from '@expo-google-fonts/oswald/700Bold';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, AppState, Easing, Platform, StyleSheet, View } from 'react-native';
 import {
   initialWindowMetrics,
@@ -426,6 +427,11 @@ export default function App() {
     controller.abandonToJoinScreen();
   }, [controller]);
 
+  const playerMatches = useMemo(
+    () => recentMatches.filter(match => matchBelongsToPlayer(match, playerName)),
+    [playerName, recentMatches],
+  );
+
   function renderScreen() {
     if (UI_LAB) {
       return <DemoHarness initialScreen={UI_LAB_SCREEN} />;
@@ -520,7 +526,7 @@ export default function App() {
             onJoinGame={handleOverlayJoinGame}
             onBoardVisible={() => controller.sendClientScreenReady(screen.serverPeerId)}
             isResume={screen.isResume}
-            recentMatches={recentMatches.filter(match => matchBelongsToPlayer(match, playerName))}
+            recentMatches={playerMatches}
             sessionMode={sessionState.transport.mode}
           />
         ) : null;

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
@@ -249,19 +249,21 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
     onReady?.();
   }, [ready, finalLayoutSignature, onReady]);
 
-  const markFinalCategoryLayout = (index: number) => {
+  const markFinalCategoryLayout = useCallback((index: number) => {
     if (!finalLayoutSignature || finalLayoutsRef.current.signature !== finalLayoutSignature) return;
     if (finalLayoutsRef.current.categories.has(index)) return;
     finalLayoutsRef.current.categories.add(index);
     setFinalLayoutRevision(revision => revision + 1);
-  };
+  }, [finalLayoutSignature]);
 
-  const markFinalValueLayout = (index: number) => {
+  const markFinalValueLayout = useCallback((index: number) => {
     if (!finalLayoutSignature || finalLayoutsRef.current.signature !== finalLayoutSignature) return;
     if (finalLayoutsRef.current.values.has(index)) return;
     finalLayoutsRef.current.values.add(index);
     setFinalLayoutRevision(revision => revision + 1);
-  };
+  }, [finalLayoutSignature]);
+
+  const isWeb = Platform.OS === 'web';
 
   return (
     <View
@@ -287,41 +289,47 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         $1000
       </Text>
 
-      {Array.from(new Set(categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean)))).map(word => (
-        <Text
-          key={`word-probe-${word}`}
-          style={styles.catProbe}
-          numberOfLines={1}
-          allowFontScaling={false}
-          onLayout={e => {
-            const w = e.nativeEvent.layout.width;
-            setWordProbes(prev => prev[word] === w ? prev : { ...prev, [word]: w });
-          }}
-        >
-          {word}
-        </Text>
-      ))}
-      <Text
-        style={styles.catProbe}
-        numberOfLines={1}
-        allowFontScaling={false}
-        onLayout={e => {
-          const w = e.nativeEvent.layout.width;
-          setSpaceProbe(prev => prev === w ? prev : w);
-        }}
-      >
-        {' '}
-      </Text>
+      {/* Web fits categories via Canvas 2D; skip native word probes to avoid unused ResizeObservers. */}
+      {!isWeb && (
+        <>
+          {Array.from(new Set(categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean)))).map(word => (
+            <Text
+              key={`word-probe-${word}`}
+              style={styles.catProbe}
+              numberOfLines={1}
+              allowFontScaling={false}
+              onLayout={e => {
+                const w = e.nativeEvent.layout.width;
+                setWordProbes(prev => prev[word] === w ? prev : { ...prev, [word]: w });
+              }}
+            >
+              {word}
+            </Text>
+          ))}
+          <Text
+            style={styles.catProbe}
+            numberOfLines={1}
+            allowFontScaling={false}
+            onLayout={e => {
+              const w = e.nativeEvent.layout.width;
+              setSpaceProbe(prev => prev === w ? prev : w);
+            }}
+          >
+            {' '}
+          </Text>
+        </>
+      )}
 
       <View style={styles.categoryRow}>
         {categories.map((category, i) => (
           <CategoryCell
             key={`category-${i}`}
+            index={i}
             name={category.name}
             flashDelay={cellDelays ? catFlashDelay : undefined}
             precomputedFit={finalCategoryFits?.[i] ?? undefined}
             maxFontSize={categoryMaxFontSize}
-            onFinalTextLayout={() => markFinalCategoryLayout(i)}
+            onFinalTextLayout={isWeb ? undefined : markFinalCategoryLayout}
           />
         ))}
       </View>
@@ -335,16 +343,18 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
             return (
               <BoardCell
                 key={clue?.id ?? `empty-${col}-${row}`}
+                clueId={clue?.id}
+                cellIndex={cellIdx}
                 value={clue?.value ?? (row + 1) * baseValue}
                 valueFontSize={valueFontSize}
                 burned={clue ? burned.has(clue.id) : false}
                 disabled={locked}
                 empty={!clue}
-                onPress={rect => clue && onSelectClue?.(clue.id, rect)}
-                onRect={clue && onCellRect ? rect => onCellRect(clue.id, rect) : undefined}
-                onSkip={clue && onSkipClue ? () => onSkipClue(clue.id) : undefined}
+                onSelectClue={onSelectClue}
+                onCellRect={onCellRect}
+                onSkipClue={onSkipClue}
                 flashDelay={cellDelays && !dead ? cellDelays[cellIdx] : undefined}
-                onFinalValueLayout={() => markFinalValueLayout(cellIdx)}
+                onFinalValueLayout={isWeb ? undefined : markFinalValueLayout}
               />
             );
           })}

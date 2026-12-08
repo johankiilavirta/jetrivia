@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { burnedValueOpacity, colors, radius, shadow, type as typeTokens } from '../theme/tokens';
 
@@ -12,19 +12,34 @@ export interface CellRect {
 }
 
 interface BoardCellProps {
+  clueId?: number | undefined;
+  cellIndex?: number | undefined;
   value: number;
   valueFontSize?: number | undefined;
   burned: boolean;
   disabled: boolean;
-  onPress: (rect: CellRect) => void;
-  onRect?: ((rect: CellRect) => void) | undefined;
+  onSelectClue?: ((clueId: number, rect: CellRect) => void) | undefined;
+  onCellRect?: ((clueId: number, rect: CellRect) => void) | undefined;
   empty?: boolean;
-  onSkip?: (() => void) | undefined;
+  onSkipClue?: ((clueId: number) => void) | undefined;
   flashDelay?: number | undefined;
-  onFinalValueLayout?: (() => void) | undefined;
+  onFinalValueLayout?: ((cellIndex: number) => void) | undefined;
 }
 
-export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onRect, empty, onSkip, flashDelay, onFinalValueLayout }: BoardCellProps) {
+export const BoardCell = memo(function BoardCell({
+  clueId,
+  cellIndex,
+  value,
+  valueFontSize,
+  burned,
+  disabled,
+  onSelectClue,
+  onCellRect,
+  empty,
+  onSkipClue,
+  flashDelay,
+  onFinalValueLayout,
+}: BoardCellProps) {
   const wrapRef = useRef<View>(null);
   const dead = burned || empty;
   // Board derives this from the actual cell dimensions after its first
@@ -51,34 +66,47 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
     return () => clearTimeout(t);
   }, [flashAnim, mountFlashDelay, mountInFlashMode]);
 
+  const onSkipClueRef = useRef(onSkipClue);
+  onSkipClueRef.current = onSkipClue;
+  const hasSkip = Boolean(onSkipClue && clueId != null);
+
   useEffect(() => {
-    if (Platform.OS !== 'web' || !onSkip || burned || empty) return;
+    if (Platform.OS !== 'web' || !hasSkip || burned || empty || clueId == null) return;
     const node = wrapRef.current as unknown as HTMLElement | null;
     if (!node || typeof node.addEventListener !== 'function') return;
-    const handler = (e: Event) => { e.preventDefault(); onSkip(); };
+    const handler = (e: Event) => {
+      e.preventDefault();
+      onSkipClueRef.current?.(clueId);
+    };
     node.addEventListener('contextmenu', handler);
     return () => node.removeEventListener('contextmenu', handler);
-  }, [onSkip, burned, empty]);
+  }, [hasSkip, burned, empty, clueId]);
 
-  const handlePress = () => {
+  const handlePress = useCallback(() => {
+    if (clueId == null || !onSelectClue) return;
     const node = wrapRef.current;
     if (node && typeof node.measureInWindow === 'function') {
-      node.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
+      node.measureInWindow((x, y, width, height) => onSelectClue(clueId, { x, y, width, height }));
     } else {
-      onPress({ x: 0, y: 0, width: 0, height: 0 });
+      onSelectClue(clueId, { x: 0, y: 0, width: 0, height: 0 });
     }
-  };
+  }, [clueId, onSelectClue]);
 
-  const handleLayout = () => {
-    if (!onRect) return;
+  const handleLayout = useCallback(() => {
+    if (clueId == null || !onCellRect) return;
     requestAnimationFrame(() => {
       const node = wrapRef.current;
       if (!node || typeof node.measureInWindow !== 'function') return;
       node.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) onRect({ x, y, width, height });
+        if (width > 0 && height > 0) onCellRect(clueId, { x, y, width, height });
       });
     });
-  };
+  }, [clueId, onCellRect]);
+
+  const reportLayout = clueId != null && onCellRect ? handleLayout : undefined;
+  const handleFinalTextLayout = useCallback(() => {
+    if (cellIndex != null) onFinalValueLayout?.(cellIndex);
+  }, [cellIndex, onFinalValueLayout]);
 
   if (inFlashMode && !animDone) {
     const textOpacity = flashAnim.interpolate({
@@ -88,7 +116,7 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
     });
 
     return (
-      <View ref={wrapRef} style={styles.cellWrap} onLayout={handleLayout}>
+      <View ref={wrapRef} style={styles.cellWrap} onLayout={reportLayout}>
         <View style={[styles.cell, { backgroundColor: colors.cellBurned }]}>
           <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.cell, borderRadius: radius, opacity: flashAnim }]} pointerEvents="none" />
           <Pressable style={styles.pressableInner} onPress={handlePress} disabled={disabled}>
@@ -105,7 +133,7 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
                     style={[styles.value, { fontSize: valueFontSize }]}
                     numberOfLines={1}
                     allowFontScaling={false}
-                    onTextLayout={onFinalValueLayout}
+                    onTextLayout={onFinalValueLayout ? handleFinalTextLayout : undefined}
                   >{value}</Text>
                 </>
               )}
@@ -117,7 +145,7 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
   }
 
   return (
-    <View ref={wrapRef} style={styles.cellWrap} onLayout={handleLayout}>
+    <View ref={wrapRef} style={styles.cellWrap} onLayout={reportLayout}>
       <Pressable
         style={({ pressed }) => [
           styles.cell,
@@ -148,7 +176,7 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
                 ]}
                 numberOfLines={1}
                 allowFontScaling={false}
-                onTextLayout={onFinalValueLayout}
+                onTextLayout={onFinalValueLayout ? handleFinalTextLayout : undefined}
               >{value}</Text>
             </>
           )}
@@ -156,7 +184,7 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
       </Pressable>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cellWrap: { flex: 1 },

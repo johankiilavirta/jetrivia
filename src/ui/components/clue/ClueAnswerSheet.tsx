@@ -1,11 +1,28 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { AnswerKeyboard } from '../AnswerKeyboard';
 import { NumberKeyboard } from '../NumberKeyboard';
 import { colors, type as typeTokens } from '../../theme/tokens';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from './layout';
 
 const SHEET_RADIUS = 18;
+const WEB_CARET_STYLE_ID = 'je-caret-blink-keyframes';
+
+let webCaretStyleInjected = false;
+function ensureWebCaretKeyframes(): void {
+  if (webCaretStyleInjected || Platform.OS !== 'web' || typeof document === 'undefined') return;
+  webCaretStyleInjected = true;
+  if (document.getElementById(WEB_CARET_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = WEB_CARET_STYLE_ID;
+  style.textContent =
+    '@keyframes jeCaretBlink { 0%, 46% { opacity: 1; } 50%, 96% { opacity: 0; } 100% { opacity: 1; } }';
+  document.head.appendChild(style);
+}
+
+const WEB_CARET_ANIMATION_STYLE = Platform.OS === 'web'
+  ? ({ animation: 'jeCaretBlink 1120ms linear infinite' } as unknown as object)
+  : undefined;
 
 export interface ClueAnswerSheetProps {
   answer: string;
@@ -59,8 +76,13 @@ export function ClueAnswerSheet({
   dragFade,
   onSheetLayout,
 }: ClueAnswerSheetProps) {
+  const isWeb = Platform.OS === 'web';
   const caretBlink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
+    if (isWeb) {
+      ensureWebCaretKeyframes();
+      return;
+    }
     caretBlink.setValue(1);
     const loop = Animated.loop(
       Animated.sequence([
@@ -68,12 +90,24 @@ export function ClueAnswerSheet({
         Animated.timing(caretBlink, { toValue: 1, duration: 40, delay: 520, useNativeDriver: true }),
       ]),
     );
-    requestAnimationFrame(() => loop.start());
-    return () => loop.stop();
-  }, [caretBlink]);
+    const frame = requestAnimationFrame(() => loop.start());
+    return () => {
+      cancelAnimationFrame(frame);
+      loop.stop();
+    };
+  }, [caretBlink, isWeb]);
 
   const inputRef = useRef({ answer, onAnswerChange, keyboardType, maxInputValue });
   inputRef.current = { answer, onAnswerChange, keyboardType, maxInputValue };
+
+  const sheetTranslateY = useMemo(() => Animated.add(panelRise, kbDrag), [kbDrag, panelRise]);
+  const answerZoneOpacity = useMemo(
+    () => Animated.multiply(answerOpacity, dragFade),
+    [answerOpacity, dragFade],
+  );
+
+  const showLetters = useCallback(() => onKeyboardTypeChange('text'), [onKeyboardTypeChange]);
+  const showNumbers = useCallback(() => onKeyboardTypeChange('number'), [onKeyboardTypeChange]);
 
   const insertChar = useCallback((ch: string) => {
     const s = inputRef.current;
@@ -107,7 +141,7 @@ export function ClueAnswerSheet({
               ? 0
               : sheetOpacity,
         },
-        { transform: [{ translateY: Animated.add(panelRise, kbDrag) }] },
+        { transform: [{ translateY: sheetTranslateY }] },
       ]}
     >
       <View
@@ -119,13 +153,13 @@ export function ClueAnswerSheet({
         onLayout={onSheetLayout}
       >
         <Pressable onPress={() => {}} style={styles.sheetInner}>
-          <Animated.View style={[styles.answerZone, { opacity: Animated.multiply(answerOpacity, dragFade) }]}>
+          <Animated.View style={[styles.answerZone, { opacity: answerZoneOpacity }]}>
             {caretPosition === 'start' && (
               <Animated.View
                 style={[
                   styles.caret,
                   caretColor ? { backgroundColor: caretColor } : undefined,
-                  { opacity: caretBlink },
+                  isWeb ? WEB_CARET_ANIMATION_STYLE : { opacity: caretBlink },
                 ]}
               />
             )}
@@ -144,7 +178,7 @@ export function ClueAnswerSheet({
                 style={[
                   styles.caret,
                   caretColor ? { backgroundColor: caretColor } : undefined,
-                  { opacity: caretBlink },
+                  isWeb ? WEB_CARET_ANIMATION_STYLE : { opacity: caretBlink },
                 ]}
               />
             )}
@@ -156,14 +190,14 @@ export function ClueAnswerSheet({
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
                   final={isFinalRound}
-                  {...(keyboardType === 'text' ? { onLetters: () => onKeyboardTypeChange('text') } : {})}
+                  {...(keyboardType === 'text' ? { onLetters: showLetters } : {})}
                   {...(onMaxWager ? { onMaxWager } : {})}
                 />
               ) : (
                 <AnswerKeyboard
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
-                  onNumbers={() => onKeyboardTypeChange('number')}
+                  onNumbers={showNumbers}
                   final={isFinalRound}
                 />
               )}

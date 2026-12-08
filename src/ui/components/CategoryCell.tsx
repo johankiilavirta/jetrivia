@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { AutoFitText } from './AutoFitText';
 import { colors, radius, type as typeTokens } from '../theme/tokens';
@@ -7,14 +7,22 @@ export const CAT_PAD_X = 3;
 export const CAT_PAD_Y = 4;
 
 interface CategoryCellProps {
+  index?: number | undefined;
   name: string;
   flashDelay?: number | undefined;
   precomputedFit?: { fontSize: number; text: string } | undefined;
   maxFontSize?: number | undefined;
-  onFinalTextLayout?: (() => void) | undefined;
+  onFinalTextLayout?: ((index: number) => void) | undefined;
 }
 
-export function CategoryCell({ name, flashDelay, precomputedFit, maxFontSize = 44, onFinalTextLayout }: CategoryCellProps) {
+export const CategoryCell = memo(function CategoryCell({
+  index,
+  name,
+  flashDelay,
+  precomputedFit,
+  maxFontSize = 44,
+  onFinalTextLayout,
+}: CategoryCellProps) {
   const mountFlashDelay = useRef(flashDelay).current;
   const textOpacity = useRef(new Animated.Value(mountFlashDelay != null ? 0 : 1)).current;
 
@@ -26,6 +34,10 @@ export function CategoryCell({ name, flashDelay, precomputedFit, maxFontSize = 4
     return () => clearTimeout(t);
   }, [mountFlashDelay, textOpacity]);
 
+  const handleTextLayout = useCallback(() => {
+    if (index != null) onFinalTextLayout?.(index);
+  }, [index, onFinalTextLayout]);
+
   return (
     <View style={styles.cell}>
       <Animated.View style={[styles.textLayer, flashDelay != null && { opacity: textOpacity }]}>
@@ -36,7 +48,7 @@ export function CategoryCell({ name, flashDelay, precomputedFit, maxFontSize = 4
               style={[styles.text, { fontSize: precomputedFit.fontSize, lineHeight: precomputedFit.fontSize * 1.28 }]}
               numberOfLines={3}
               allowFontScaling={false}
-              onTextLayout={onFinalTextLayout}
+              onTextLayout={onFinalTextLayout ? handleTextLayout : undefined}
             >
               {precomputedFit.text}
             </Text>
@@ -49,7 +61,7 @@ export function CategoryCell({ name, flashDelay, precomputedFit, maxFontSize = 4
       </Animated.View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   cell: {
