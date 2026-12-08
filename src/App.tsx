@@ -3,7 +3,7 @@ import { Oswald_500Medium, Oswald_700Bold } from '@expo-google-fonts/oswald';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Animated, AppState, Easing, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, StyleSheet, View } from 'react-native';
 import {
   initialWindowMetrics,
   SafeAreaProvider,
@@ -12,7 +12,7 @@ import {
 import { relayUrls } from './session/relayUrl';
 import { connectionModeForRoomCode } from './session/roomCodes';
 import type { SessionMode } from './session/sessionProvider';
-import { hostableConnectionModes } from './ui/connectionModes';
+import { hostableConnectionModes, isConnectionModeAvailable } from './ui/connectionModes';
 import {
   DEV_GAME,
   DEV_PLAYERS,
@@ -56,8 +56,10 @@ import { ReconnectingScreen } from './ui/screens/ReconnectingScreen';
 import { MatchHistoryScreen } from './ui/screens/MatchHistoryScreen';
 import { colors } from './ui/theme/tokens';
 
+const IS_WEB = Platform.OS === 'web';
+
 /** Transports a host can switch between in the lobby. */
-const HOSTABLE_CONNECTION_MODES = hostableConnectionModes(ONLINE_PLAY_ENABLED);
+const HOSTABLE_CONNECTION_MODES = hostableConnectionModes(ONLINE_PLAY_ENABLED, IS_WEB);
 
 export default function App() {
   const [fontsLoaded] = useFonts({
@@ -231,7 +233,7 @@ export default function App() {
       controller.setResumeAvailable(!!snapshot);
       // Relaunch: our snapshot is stale, so join-first rather than
       // insta-promoting a candidate that could clobber the live game.
-      if (session && (ONLINE_PLAY_ENABLED || session.mode !== 'online')) {
+      if (session && isConnectionModeAvailable(session.mode, ONLINE_PLAY_ENABLED, IS_WEB)) {
         controller.reconnectReturningGuest(session);
       }
     })();
@@ -321,7 +323,11 @@ export default function App() {
   const handleJoinSubmit = useCallback((code: number) => {
     const roomMode = connectionModeForRoomCode(code);
     if (!roomMode) {
-      controller.setJoinError('Enter a room code from 100 to 999');
+      controller.setJoinError(IS_WEB ? 'Enter an online room code from 500 to 999' : 'Enter a room code from 100 to 999');
+      return;
+    }
+    if (IS_WEB && roomMode !== 'online') {
+      controller.setJoinError('Bluetooth and Wi-Fi rooms require the iOS app. Enter an online code (500–999).');
       return;
     }
     if (!ONLINE_PLAY_ENABLED && roomMode === 'online') {
@@ -343,7 +349,7 @@ export default function App() {
   // Hosts pick the transport in the lobby while they are alone in it. The
   // choice is remembered for the next room they create.
   const handleConnectionModeChange = useCallback((mode: SessionMode) => {
-    if (!controller.canChangeLobbyTransport()) return;
+    if (!controller.canChangeLobbyTransport() || !HOSTABLE_CONNECTION_MODES.includes(mode)) return;
     setConnectionMode(mode);
     controller.changeLobbyTransport({
       mode,
