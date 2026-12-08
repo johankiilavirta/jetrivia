@@ -1,0 +1,11 @@
+{
+  // Cloudflare relay for online mode. Deploy: npm run relay:deploy
+  "name": "jetrivia-relay",
+  "main": "worker.ts",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }]
+  },
+  // SQLite-backed classes are the only kind the free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }]
+}

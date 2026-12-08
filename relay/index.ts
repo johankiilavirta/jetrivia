@@ -9,7 +9,7 @@ import { buildServerOptions, validateResumeState } from '../src/engine/gameSetup
 import type { GameState } from '../src/engine/types.js';
 import type { CategoryData, GameData, GameIndex, GameInfo } from '../src/data/gameLoader.js';
 import { STARTER_GAME } from '../src/data/starterGame.js';
-import { Room, RoomServerTransport } from './room.js';
+import { Room, RoomServerTransport, type RelaySocket } from './room.js';
 
 const DEFAULT_EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
 // Clients route codes by range (src/session/roomCodes.ts).
@@ -135,7 +135,7 @@ export interface RelayServerHandle {
 
 const DEV_FALLBACK_PORTS = [8787, 8788, 8789, 0];
 
-function relaySend(ws: WebSocket, msg: object): void {
+function relaySend(ws: RelaySocket, msg: object): void {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 

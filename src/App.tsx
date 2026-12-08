@@ -92,7 +92,7 @@ export default function App() {
   if (!controllerRef.current) {
     controllerRef.current = new SessionController({
       createProvider: createSessionProvider,
-      buildRelayWsUrl: (host, port) => relayUrls(host, port).ws,
+      buildRelayWsUrl: (host, port, roomCode) => relayUrls(host, port, roomCode).ws,
       connectionTimeoutMessage,
       persistence: {
         enabled: PERSISTENCE_ENABLED,

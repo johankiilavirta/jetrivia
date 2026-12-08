@@ -1,6 +1,14 @@
 /** `host` is either a bare hostname (the port is appended, and wss/https are used
  *  on HTTPS pages to avoid mixed-content blocking) or a full URL used as-is. */
-export function relayUrls(host: string, port: string): { ws: string; http: string } {
+export function relayUrls(host: string, port: string, roomCode?: number): { ws: string; http: string } {
+  const urls = baseRelayUrls(host, port);
+  if (roomCode == null) return urls;
+  // Hosted relays shard by room code, so the room must be known at connect time.
+  const sep = urls.ws.includes('?') ? '&' : '?';
+  return { ...urls, ws: `${urls.ws}${sep}room=${roomCode}` };
+}
+
+function baseRelayUrls(host: string, port: string): { ws: string; http: string } {
   const trimmed = host.trim().replace(/\/+$/, '');
 
   const match = trimmed.match(/^(wss?|https?):\/\/(.+)$/i);

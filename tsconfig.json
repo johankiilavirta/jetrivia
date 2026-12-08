@@ -5,5 +5,7 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true
   },
-  "include": ["index.ts", "src/**/*", "relay/**/*", "scripts/**/*"]
+  "include": ["index.ts", "src/**/*", "relay/**/*", "scripts/**/*"],
+  // The Worker targets the Workers runtime; it is checked by relay/cloudflare/tsconfig.json.
+  "exclude": ["relay/cloudflare/worker.ts"]
 }

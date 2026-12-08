@@ -317,7 +317,7 @@ export class SessionController {
     const transport = this.deps.createProvider(
       'online',
       'guest',
-      this.deps.buildRelayWsUrl(options.relayHost, options.relayPort),
+      this.deps.buildRelayWsUrl(options.relayHost, options.relayPort, options.roomCode),
     );
     this.transport = transport;
     const attemptGen = this.connectGeneration;
@@ -554,6 +554,7 @@ export class SessionController {
       'guest',
       session.relayHost,
       session.relayPort,
+      session.roomCode,
     );
     const attempt: RejoinAttempt = { run, transport, settled: false, syncingGame: false };
     const isCurrentTransport = () => !this.disposed && this.transport === transport;
@@ -742,6 +743,7 @@ export class SessionController {
       action === 'create' ? 'host' : 'guest',
       relayHost,
       relayPort,
+      action === 'create' ? options.requestedRoomCode : action.join,
     );
     const attempt: ConnectAttempt = {
       generation,
@@ -1116,8 +1118,14 @@ export class SessionController {
     });
   }
 
-  private mountTransport(mode: SessionMode, role: 'host' | 'guest', relayHost: string, relayPort: string): SessionProvider {
-    const transport = this.deps.createProvider(mode, role, this.deps.buildRelayWsUrl(relayHost, relayPort));
+  private mountTransport(
+    mode: SessionMode,
+    role: 'host' | 'guest',
+    relayHost: string,
+    relayPort: string,
+    roomCode?: number,
+  ): SessionProvider {
+    const transport = this.deps.createProvider(mode, role, this.deps.buildRelayWsUrl(relayHost, relayPort, roomCode));
     this.transport = transport;
     this.emitState();
     return transport;

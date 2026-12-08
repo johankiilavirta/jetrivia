@@ -10,3 +10,6 @@ data/seasons/
 data/seasonFiles.ts
 
 .DS_Store
+
+# Cloudflare Wrangler local state
+.wrangler/
