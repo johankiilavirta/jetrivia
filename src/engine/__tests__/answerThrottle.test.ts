@@ -33,12 +33,12 @@ describe('createKeystrokeThrottle', () => {
   it('chains trailing sends while typing continues', () => {
     const send = vi.fn();
     const throttle = createKeystrokeThrottle(send, 250);
-    throttle.update('a');          // leading
+    throttle.update('a');
     throttle.update('ab');
-    vi.advanceTimersByTime(250);   // trailing 'ab', interval restarts
+    vi.advanceTimersByTime(250);
     throttle.update('abc');
     throttle.update('abcd');
-    vi.advanceTimersByTime(250);   // trailing 'abcd'
+    vi.advanceTimersByTime(250);
     expect(send.mock.calls.map(c => c[0])).toEqual(['a', 'ab', 'abcd']);
   });
 
@@ -46,8 +46,8 @@ describe('createKeystrokeThrottle', () => {
     const send = vi.fn();
     const throttle = createKeystrokeThrottle(send, 250);
     throttle.update('a');
-    vi.advanceTimersByTime(250);   // interval elapses, nothing pending
-    throttle.update('ab');         // fresh leading send
+    vi.advanceTimersByTime(250);
+    throttle.update('ab');
     expect(send.mock.calls.map(c => c[0])).toEqual(['a', 'ab']);
   });
 
@@ -79,7 +79,6 @@ describe('createKeystrokeThrottle', () => {
     throttle.cancel();
     vi.advanceTimersByTime(1000);
     expect(send).toHaveBeenCalledTimes(1);
-    // Next update is a fresh leading send.
     throttle.update('x');
     expect(send).toHaveBeenLastCalledWith('x');
   });

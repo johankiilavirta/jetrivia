@@ -22,7 +22,6 @@ interface AutoFitTextProps {
   /** Horizontal squeeze applied to the visible text (e.g. scaleX 0.85), so we
    *  budget that much more layout width. */
   widthScale?: number;
-  /** Line box height as a multiple of font size (kept in sync with lineHeight). */
   lineHeightRatio?: number;
   style?: StyleProp<TextStyle>;
 }
@@ -186,7 +185,6 @@ export function AutoFitText({
             {result.text}
           </Text>
         ) : (
-          // Native fallback (no canvas): adjustsFontSizeToFit works there.
           <Text style={[style, { fontSize: max }]} numberOfLines={maxLines} adjustsFontSizeToFit allowFontScaling={false}>
             {children}
           </Text>

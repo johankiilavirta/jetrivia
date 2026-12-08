@@ -56,7 +56,6 @@ import { ReconnectingScreen } from './ui/screens/ReconnectingScreen';
 import { MatchHistoryScreen } from './ui/screens/MatchHistoryScreen';
 import { colors } from './ui/theme/tokens';
 
-/** Transports a host can switch between in the lobby. */
 const HOSTABLE_CONNECTION_MODES = hostableConnectionModes(ONLINE_PLAY_ENABLED);
 
 export default function App() {
@@ -111,7 +110,6 @@ export default function App() {
   const sessionState = useSyncExternalStore(controller.subscribeState, controller.getState);
 
   const devAutoStartedRef = useRef(false);
-  // Black overlay driven from 0 (transparent) to 1 (opaque) for screen transitions.
   const transitionAnim = useRef(new Animated.Value(0)).current;
   const transitionHeldRef = useRef(false);
   // Set alongside a destination screen update. The effect below runs only
@@ -119,8 +117,6 @@ export default function App() {
   // can never reveal the outgoing screen.
   const transitionRevealAfterCommitRef = useRef(false);
 
-  /** Fade to black and keep the destination covered until its room payload
-   * arrives. This lets the join screen remain visible during the handoff. */
   const fadeToBlackAndHold = useCallback((action: () => void) => {
     transitionHeldRef.current = true;
     Animated.timing(transitionAnim, {
@@ -151,8 +147,6 @@ export default function App() {
     }).start();
   }, [sessionState.screen, transitionAnim]);
 
-  // Subscribe to session lifecycle side-effects (fade reveals, join handoff,
-  // kick/leave requests, and match history updates).
   useEffect(() => {
     const unsubscribe = controller.subscribe((event) => {
       switch (event.type) {
@@ -163,8 +157,6 @@ export default function App() {
           }
           break;
         case 'join-lobby-ready':
-          // A room response is the first proof that this code is real and
-          // joinable. Only now cover the join screen and hand off.
           fadeToBlackAndHold(() => {
             transitionHeldRef.current = false;
             transitionRevealAfterCommitRef.current = true;
@@ -200,7 +192,6 @@ export default function App() {
     controller.setTextToSpeechEnabled(textToSpeechEnabled);
   }, [controller, textToSpeechEnabled]);
 
-  // Dev shortcut: auto-create or join room
   useEffect(() => {
     const devRoom = DEV_ROOM;
     if (devRoom == null || devAutoStartedRef.current) return;
@@ -217,8 +208,6 @@ export default function App() {
     });
   }, [buzzPenaltyEnabled, controller, playerName, relayHost, relayPort, textToSpeechEnabled]);
 
-  // On launch: offer RESUME GAME if an unfinished snapshot exists, and
-  // auto-rejoin a still-live session (straight past the menu).
   useEffect(() => {
     if (!PERSISTENCE_ENABLED || UI_LAB) return;
     let stale = false;
@@ -278,9 +267,6 @@ export default function App() {
       matchStartedAt: match.startedAt ?? Date.now(),
       savedAt: match.updatedAt ?? Date.now(),
     };
-    // Keep the lobby's game picker truthful. The board below is still the
-    // authority for the restore, so this works even when the local library is
-    // absent or ordered differently.
     setGameId(match.board ? String(match.board.gameNumber) : '');
     // The room-created handler owns the single reveal animation. Finish the
     // black fade before changing screens so the lobby handoff cannot race a
@@ -317,7 +303,6 @@ export default function App() {
     controller.cancelJoinAttempt();
   }, [controller, transitionAnim]);
 
-  // The room code alone picks the transport for joining (see roomCodes.ts).
   const handleJoinSubmit = useCallback((code: number) => {
     const roomMode = connectionModeForRoomCode(code);
     if (!roomMode) {
@@ -340,8 +325,6 @@ export default function App() {
     });
   }, [controller, playerName, relayHost, relayPort, textToSpeechEnabled]);
 
-  // Hosts pick the transport in the lobby while they are alone in it. The
-  // choice is remembered for the next room they create.
   const handleConnectionModeChange = useCallback((mode: SessionMode) => {
     if (!controller.canChangeLobbyTransport()) return;
     setConnectionMode(mode);
@@ -386,7 +369,6 @@ export default function App() {
     controller.leave();
   }, [controller]);
 
-  /** Lobby swipe-to-leave: fade to black, tear down session, fade back in. */
   const handleLobbyLeaveWithFade = useCallback(() => {
     Animated.timing(transitionAnim, {
       toValue: 1,

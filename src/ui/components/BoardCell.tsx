@@ -22,13 +22,7 @@ interface BoardCellProps {
   onRect?: ((rect: CellRect) => void) | undefined;
   empty?: boolean;
   onSkip?: (() => void) | undefined;
-  /**
-   * Board-intro flash delay in ms. When set the cell starts dark and snaps on
-   * after this many ms with a quick CRT-strike flash. Only passed for fresh
-   * (non-dead) cells on the DJ board intro.
-   */
   flashDelay?: number | undefined;
-  /** Fires after the final, explicitly-sized value text has laid out. */
   onFinalValueLayout?: (() => void) | undefined;
 }
 

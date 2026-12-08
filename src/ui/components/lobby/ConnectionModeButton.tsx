@@ -10,7 +10,6 @@ const ICONS: Record<SessionMode, ComponentProps<typeof Ionicons>['name']> = {
   online: 'globe-outline',
 };
 
-// Muted on purpose: the room code is the focus, this is secondary.
 const ICON_COLOR = 'rgba(255,255,255,0.55)';
 const LOCKED_OPACITY = 0.55;
 
@@ -21,7 +20,6 @@ interface ConnectionModeButtonProps {
   onPress?: (() => void) | undefined;
 }
 
-/** The room's transport icon. The host taps it to switch while alone. */
 export function ConnectionModeButton({ mode, onPress }: ConnectionModeButtonProps) {
   const name = CONNECTION_NAMES[mode];
   return (
@@ -43,7 +41,7 @@ const styles = StyleSheet.create({
   button: {
     width: 28,
     height: 28,
-    alignItems: 'flex-end',  // glyph flush with the player card's right edge
+    alignItems: 'flex-end',
     justifyContent: 'center',
   },
   locked: {

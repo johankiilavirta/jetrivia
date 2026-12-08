@@ -60,7 +60,6 @@ describe('history', () => {
 
   it('does not push to history on invalid actions', () => {
     let h = createHistory(createInitialState(['Alice', 'Bob']));
-    // Can't buzz during CHOOSE_CLUE — invalid, state unchanged
     h = dispatch(h, { type: 'BUZZ', playerId: 'alice' });
     expect(canUndo(h)).toBe(false);
   });
@@ -83,7 +82,6 @@ describe('history', () => {
 
     expect(h.current.buzzes[0]!.answer).toBe('PLUTO');
     h = undo(h);
-    // One undo skips all the keystrokes: back to the pre-buzz window
     expect(h.current.status).toBe('BUZZ_OPEN');
     expect(h.current.buzzes).toHaveLength(0);
   });
@@ -136,7 +134,6 @@ describe('history', () => {
     h = undo(h);
     expect(canRedo(h)).toBe(true);
 
-    // Branch: dispatch a new action instead of redoing
     h = dispatch(h, { type: 'BUZZER_OPEN' });
     expect(canRedo(h)).toBe(false);
   });
@@ -157,7 +154,6 @@ describe('history', () => {
     h = undo(h);
     expect(canRedo(h)).toBe(true);
 
-    // Transient dispatch should not clear future
     h = dispatch(h, { type: 'SET_ANSWER', playerId: 'bob', text: 'X' }, { transient: true });
     expect(canRedo(h)).toBe(true);
   });

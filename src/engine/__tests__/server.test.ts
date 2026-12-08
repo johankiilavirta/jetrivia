@@ -24,10 +24,8 @@ function createMockTimer() {
   };
   return {
     timer,
-    /** Durations of all pending timers, in arming order. */
     pendingMs: () => [...pending.values()].map(t => t.ms),
     count: () => pending.size,
-    /** Total timer.set() calls ever — detects unwanted re-arms. */
     setCalls: () => setCalls,
     fire: (index = 0) => {
       const entry = [...pending.entries()][index];
@@ -95,7 +93,6 @@ describe('GameServer', () => {
     MockTransport.link(host, p1);
     MockTransport.link(host, p2);
 
-    // Player 1 (alice) selects a clue
     p1.send('host', selectClueMsg);
 
     const p1State = lastStateFrom(p1Messages);
@@ -117,14 +114,12 @@ describe('GameServer', () => {
     MockTransport.link(host, p1);
     MockTransport.link(host, p2);
 
-    // Right-click / P key on the board sends SKIP_CLUE with a clue id.
     p1.send('host', JSON.stringify({ type: 'SKIP_CLUE', clueId: 7 }));
 
     const p1State = lastStateFrom(p1Messages);
     const p2State = lastStateFrom(p2Messages);
     expect(p1State.state.status).toBe('CHOOSE_CLUE');
     expect(p1State.state.burnedClueIds).toContain(7);
-    // Server-authoritative: the burn reaches the *other* player too.
     expect(p2State.state.burnedClueIds).toContain(7);
   });
 
@@ -136,7 +131,6 @@ describe('GameServer', () => {
     const p1Messages = captureMessages(p1);
     MockTransport.link(host, p1);
 
-    // Client tries to act as bob, but they're mapped to alice
     p1.send('host', JSON.stringify({
       type: 'SELECT_CLUE',
       playerId: 'bob',
@@ -144,7 +138,6 @@ describe('GameServer', () => {
     }));
 
     const state = lastStateFrom(p1Messages);
-    // Should work because server overrides playerId to 'alice'
     expect(state.state.status).toBe('CLUE_READING');
     expect(state.state.clueSelectPlayerId).toBe('alice');
   });
@@ -164,7 +157,6 @@ describe('GameServer', () => {
     const host = new MockTransport('host');
     const server = createServer(host, ['Alice', 'Bob']);
 
-    // Third peer connects but has no player slot
     const p1 = new MockTransport('player1');
     const p2 = new MockTransport('player2');
     const p3 = new MockTransport('player3');
@@ -189,21 +181,18 @@ describe('GameServer', () => {
     p1.send('host', selectClueMsg);
     expect(server.history.current.status).toBe('CLUE_READING');
 
-    // A client can't skip the reading lockout...
     p1.send('host', JSON.stringify({ type: 'BUZZER_OPEN' }));
     expect(server.history.current.status).toBe('CLUE_READING');
 
-    fire(); // legit server timer opens the window
+    fire();
     expect(server.history.current.status).toBe('BUZZ_OPEN');
 
-    // ...nor force an expiry...
     p1.send('host', JSON.stringify({ type: 'TIMEOUT' }));
     expect(server.history.current.status).toBe('BUZZ_OPEN');
 
-    fire(); // legit server timer expires the clue
+    fire();
     expect(server.history.current.status).toBe('CLUE_EXPIRED');
 
-    // ...nor dismiss the lingering clue early
     p1.send('host', JSON.stringify({ type: 'DISMISS_CLUE' }));
     expect(server.history.current.status).toBe('CLUE_EXPIRED');
   });
@@ -229,7 +218,6 @@ describe('GameServer', () => {
     expect(server.history.current.status).toBe('CLUE_READING');
     expect(pendingMs()).toEqual([1234]);
 
-    // A guest or a stale callback cannot release the reading lockout.
     p2.send('host', JSON.stringify({ type: 'NARRATION_FINISHED', clueId: 1 }));
     p1.send('host', JSON.stringify({ type: 'NARRATION_FINISHED', clueId: 99 }));
     expect(server.history.current.status).toBe('CLUE_READING');
@@ -353,16 +341,15 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // reading ends → BUZZ_OPEN
+    fire();
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLUTO' }));
     p1.send('host', JSON.stringify({ type: 'PASS_CLUE' }));
 
-    // Passing closes the buzz window but leaves Bob's answer timer alive.
     expect(server.history.current.status).toBe('ANSWERING');
     expect(pendingMs()).toEqual([20000]);
 
-    fire(); // Bob's shared-deadline timer locks his typed answer
+    fire();
     expect(server.history.current.status).toBe('REVEAL');
     expect(server.history.current.buzzes).toEqual([
       { playerId: 'bob', answer: 'PLUTO', locked: true, reactionMs: 0 },
@@ -397,11 +384,10 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
-    expect(pendingMs()).toEqual([20000, 20000]); // window + bob's typing timer
+    expect(pendingMs()).toEqual([20000, 20000]);
 
-    // Undo skips ANSWERING/BUZZ_OPEN/CLUE_READING back to the board
     p1.send('host', JSON.stringify({ type: 'UNDO' }));
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
     expect(server.history.current.buzzes).toEqual([]);
@@ -420,28 +406,24 @@ describe('GameServer', () => {
     MockTransport.link(host, p1);
     MockTransport.link(host, p2);
 
-    // Play a full clue: select, buzz, lock, judge both
     p1.send('host', selectClueMsg);
-    fire(); // reading lockout ends → buzz window
+    fire();
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     p2.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'guess' }));
-    fire(); // buzz window closes → REVEAL
+    fire();
     expect(server.history.current.status).toBe('REVEAL');
     p2.send('host', JSON.stringify({ type: 'JUDGE_ANSWER', playerId: 'bob', correct: true }));
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
 
-    // Undo repeatedly until nothing is left to undo
-    p1.send('host', JSON.stringify({ type: 'UNDO' })); // → REVEAL
+    p1.send('host', JSON.stringify({ type: 'UNDO' }));
     expect(server.history.current.status).toBe('REVEAL');
-    p1.send('host', JSON.stringify({ type: 'UNDO' })); // → initial board
+    p1.send('host', JSON.stringify({ type: 'UNDO' }));
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
 
-    // Client should now see canUndo=false, canRedo=true
     let msg = JSON.parse(p1Messages[p1Messages.length - 1]![1]);
     expect(msg.canUndo).toBe(false);
     expect(msg.canRedo).toBe(true);
 
-    // Redo fast-forwards past intermediates and stops at REVEAL
     p1.send('host', JSON.stringify({ type: 'REDO' }));
     expect(server.history.current.status).toBe('REVEAL');
     msg = JSON.parse(p1Messages[p1Messages.length - 1]![1]);
@@ -449,7 +431,6 @@ describe('GameServer', () => {
     expect(msg.canUndo).toBe(true);
     expect(msg.canRedo).toBe(true);
 
-    // Redo again lands back at the post-judging board
     p1.send('host', JSON.stringify({ type: 'REDO' }));
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
     expect(server.history.current.players['bob']!.score).toBe(200);
@@ -469,26 +450,25 @@ describe('GameServer', () => {
 
     p1.send('host', selectClueMsg);
     expect(lastStateFrom(p1Messages).state.status).toBe('CLUE_READING');
-    // Dynamic reading time is universally shortened by 30%.
     expect(pendingMs().length).toBe(1);
     expect(pendingMs()[0]).toBeGreaterThanOrEqual(3500);
     expect(pendingMs()[0]).toBeLessThanOrEqual(6300);
 
     fire();
     expect(lastStateFrom(p1Messages).state.status).toBe('BUZZ_OPEN');
-    expect(pendingMs()).toEqual([20000]); // buzzerMs
+    expect(pendingMs()).toEqual([20000]);
 
     fire();
     expect(lastStateFrom(p1Messages).state.status).toBe('CLUE_EXPIRED');
     expect(lastStateFrom(p1Messages).state.activeClue!.id).toBe(1);
-    expect(pendingMs()).toEqual([5000]); // dismissMs
+    expect(pendingMs()).toEqual([5000]);
 
     fire();
     const final = lastStateFrom(p1Messages).state;
     expect(final.status).toBe('CHOOSE_CLUE');
     expect(final.burnedClueIds).toContain(1);
     expect(final.currentTurnPlayerId).toBe('alice');
-    expect(count()).toBe(0); // no timer on the board
+    expect(count()).toBe(0);
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
   });
 
@@ -520,7 +500,6 @@ describe('GameServer', () => {
 
     p1.send('host', selectClueMsg);
 
-    // Bob buzzes before the reading timer fires — rejected
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     expect(server.history.current.status).toBe('CLUE_READING');
     expect(server.history.current.buzzes).toEqual([]);
@@ -537,22 +516,18 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
     const callsAfterOpen = setCalls();
 
-    // Bob buzzes: only his lock timer is added — the window timer
-    // (armed first, so still at index 0) keeps running untouched.
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     expect(pendingMs()).toEqual([20000, 20000]);
     expect(setCalls()).toBe(callsAfterOpen + 1);
 
-    // Typing arms nothing new either
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLU' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLUTO' }));
     expect(setCalls()).toBe(callsAfterOpen + 1);
     expect(pendingMs()).toEqual([20000, 20000]);
 
-    // The untouched window timer is still the one that fires TIMEOUT
     fire(0);
     expect(server.history.current.status).toBe('ANSWERING');
   });
@@ -569,28 +544,23 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
 
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
-    expect(pendingMs()).toEqual([20000, 20000]); // window + bob
+    expect(pendingMs()).toEqual([20000, 20000]);
 
-    // Alice buzzes five seconds later: everyone is in, so the window timer
-    // clears. Her lock timer gets only the 15s left on the same deadline;
-    // Bob's existing timer remains untouched.
     now.mockReturnValue(6000);
     p1.send('host', JSON.stringify({ type: 'BUZZ' }));
     expect(server.history.current.status).toBe('ANSWERING');
-    expect(pendingMs()).toEqual([20000, 15000]); // bob, alice
+    expect(pendingMs()).toEqual([20000, 15000]);
 
-    // Bob swipe-locks: his timer is cleared, alice's remains
     p2.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'PLUTO' }));
     expect(count()).toBe(1);
     expect(server.history.current.status).toBe('ANSWERING');
 
-    // Alice's lock timer expires: she locks with her synced text → REVEAL
     fire(0);
     expect(server.history.current.status).toBe('REVEAL');
-    expect(count()).toBe(0); // REVEAL is untimed — judging is manual
+    expect(count()).toBe(0);
   });
 
   it('a late buzz gets only the time remaining on the shared window', () => {
@@ -605,20 +575,17 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
 
-    // Bob buzzes 18s into the original 20s window. His answer must lock at
-    // that original deadline; the buzz must not grant a fresh 20 seconds.
     now.mockReturnValue(19000);
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     expect(pendingMs()).toEqual([20000, 2000]);
-    fire(0); // window TIMEOUT → ANSWERING
+    fire(0);
     expect(server.history.current.status).toBe('ANSWERING');
 
-    // Bob's remaining lock timer survives the phase change, never re-armed.
     expect(pendingMs()).toEqual([2000]);
 
-    fire(0); // his time runs out → all locked → REVEAL
+    fire(0);
     expect(server.history.current.status).toBe('REVEAL');
   });
 
@@ -634,11 +601,11 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
 
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'HALF TY' }));
-    fire(1); // bob's lock timer fires before he locks
+    fire(1);
 
     const buzz = server.history.current.buzzes[0]!;
     expect(buzz).toEqual({ playerId: 'bob', answer: 'HALF TY', locked: true, reactionMs: 0 });
@@ -656,12 +623,10 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
 
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
 
-    // Alice (hasn't buzzed) tries to type/lock as bob — the server
-    // overrides playerId to alice, and the reducer rejects a non-buzzer.
     p1.send('host', JSON.stringify({ type: 'SET_ANSWER', playerId: 'bob', text: 'HIJACK' }));
     p1.send('host', JSON.stringify({ type: 'LOCK_ANSWER', playerId: 'bob', answer: 'HIJACK' }));
 
@@ -681,14 +646,13 @@ describe('GameServer', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens
+    fire();
 
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'P' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLUTO' }));
 
     p1.send('host', JSON.stringify({ type: 'UNDO' }));
-    // Undo rewinds the entire clue back to the board
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
     expect(server.history.current.buzzes).toEqual([]);
   });
@@ -706,15 +670,13 @@ describe('GameServer', () => {
     MockTransport.link(host, p1);
     MockTransport.link(host, p2);
 
-    // Alice selects a $400 clue
     p1.send('host', JSON.stringify({
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'Science', text: 'Q', answer: 'A', value: 400 },
     }));
 
-    fire(); // reading lockout ends
+    fire();
 
-    // Bob buzzes first, alice second — both type simultaneously
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     p1.send('host', JSON.stringify({ type: 'BUZZ' }));
     expect(lastStateFrom(p2Messages).state.status).toBe('ANSWERING');
@@ -722,7 +684,6 @@ describe('GameServer', () => {
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'WRONG GUESS' }));
     p1.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'RIGHT ANSW' }));
 
-    // Both swipe-lock; the last lock reveals
     p2.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'WRONG GUESS' }));
     p1.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'RIGHT ANSWER' }));
 
@@ -732,15 +693,13 @@ describe('GameServer', () => {
       { playerId: 'bob', answer: 'WRONG GUESS', locked: true, reactionMs: 0 },
       { playerId: 'alice', answer: 'RIGHT ANSWER', locked: true, reactionMs: 0 },
     ]);
-    expect(count()).toBe(0); // no timers during the reveal
+    expect(count()).toBe(0);
 
-    // Bob (first buzzer) is judged wrong: −400, alice's answer goes up
     p2.send('host', JSON.stringify({ type: 'JUDGE_ANSWER', playerId: 'bob', correct: false }));
     let state = lastStateFrom(p1Messages).state;
     expect(state.status).toBe('REVEAL');
     expect(state.players['bob']!.score).toBe(-400);
 
-    // Alice is judged correct: +400, she picks next
     p1.send('host', JSON.stringify({ type: 'JUDGE_ANSWER', playerId: 'alice', correct: true }));
     state = lastStateFrom(p1Messages).state;
     expect(state.status).toBe('CHOOSE_CLUE');
@@ -770,10 +729,9 @@ describe('GameServer buzz reaction time', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // window opens at t=100_000
+    fire();
 
     now = 100_750;
-    // The client forges a 1ms reaction — the server's measurement wins.
     p2.send('host', JSON.stringify({ type: 'BUZZ', reactionMs: 1 }));
 
     expect(server.history.current.players['bob']).toMatchObject({
@@ -818,7 +776,7 @@ describe('GameServer buzz reaction time', () => {
     p2.send('host', JSON.stringify({ type: 'BUZZ', earlyAttempt: true }));
 
     now = 2_100;
-    fire(); // window opens while Bob still has 150ms of lockout left
+    fire();
 
     now = 2_200;
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
@@ -975,10 +933,6 @@ describe('GameServer Final Wager undo/redo', () => {
     answer: 'What is Canberra',
   };
 
-  /** One-clue board: skipping it drops into Final Wager, then both
-   *  players wager (alice 500, bob 300) and answer, landing in REVEAL.
-   *  Scores are seeded (alice 1500, bob 700) so the wagers are legal —
-   *  wagers clamp down to what the player actually has. */
   function setupFinalReveal() {
     const mock = createMockTimer();
     const host = new MockTransport('host');
@@ -995,12 +949,10 @@ describe('GameServer Final Wager undo/redo', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', JSON.stringify({ type: 'SKIP_CLUE', clueId: 1 }));
-    // Wagers
     p1.send('host', JSON.stringify({ type: 'SET_ANSWER', text: '500' }));
     p1.send('host', JSON.stringify({ type: 'LOCK_ANSWER' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: '300' }));
     p2.send('host', JSON.stringify({ type: 'LOCK_ANSWER' }));
-    // Answers
     p1.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'CANBERRA' }));
     p1.send('host', JSON.stringify({ type: 'LOCK_ANSWER' }));
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'SYDNEY' }));
@@ -1013,7 +965,7 @@ describe('GameServer Final Wager undo/redo', () => {
     const { server, p1 } = setupFinalReveal();
 
     p1.send('host', JSON.stringify({ type: 'JUDGE_ANSWER', playerId: 'alice', correct: false }));
-    expect(server.history.current.players['alice']!.score).toBe(1000); // 1500 - 500
+    expect(server.history.current.players['alice']!.score).toBe(1000);
     expect(server.history.current.buzzes.map(b => b.playerId)).toEqual(['bob']);
 
     p1.send('host', JSON.stringify({ type: 'UNDO' }));
@@ -1034,9 +986,8 @@ describe('GameServer Final Wager undo/redo', () => {
     p1.send('host', JSON.stringify({ type: 'UNDO' }));
     const state = server.history.current;
     expect(state.status).toBe('REVEAL');
-    // Bob's verdict is undone (his buzz is back), alice's stands.
     expect(state.buzzes.map(b => b.playerId)).toEqual(['bob']);
-    expect(state.players['alice']!.score).toBe(2000); // 1500 + 500
+    expect(state.players['alice']!.score).toBe(2000);
     expect(state.players['bob']!.score).toBe(700);
   });
 
@@ -1044,25 +995,25 @@ describe('GameServer Final Wager undo/redo', () => {
     const { server, p1 } = setupFinalReveal();
     const undo = () => p1.send('host', JSON.stringify({ type: 'UNDO' }));
 
-    undo(); // bob's answer lock
+    undo();
     expect(server.history.current.status).toBe('FINAL_ANSWER');
     expect(server.history.current.buzzes.find(b => b.playerId === 'bob')).toMatchObject({
       answer: 'SYDNEY',
       locked: false,
     });
 
-    undo(); // alice's answer lock
+    undo();
     expect(server.history.current.status).toBe('FINAL_ANSWER');
     expect(server.history.current.buzzes.every(b => !b.locked)).toBe(true);
 
-    undo(); // bob's wager lock
+    undo();
     expect(server.history.current.status).toBe('FINAL_WAGER');
 
-    undo(); // alice's wager lock
+    undo();
     expect(server.history.current.status).toBe('FINAL_WAGER');
     expect(server.history.current.buzzes.every(b => !b.locked)).toBe(true);
 
-    undo(); // entering Final Wager itself
+    undo();
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
   });
 
@@ -1139,7 +1090,6 @@ describe('GameServer Final phase deadlines', () => {
     alice.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'CANBERRA' }));
     expect(server.history.current.status).toBe('FINAL_ANSWER');
 
-    // An empty locked answer is an explicit skip.
     bob.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: '' }));
 
     expect(server.history.current.status).toBe('REVEAL');
@@ -1164,7 +1114,7 @@ describe('ANSWER_UPDATE delta', () => {
     MockTransport.link(host, p2);
 
     p1.send('host', selectClueMsg);
-    fire(); // reading ends, window opens
+    fire();
     p2.send('host', JSON.stringify({ type: 'BUZZ' }));
     return { server, p1, p2 };
   }
@@ -1176,10 +1126,8 @@ describe('ANSWER_UPDATE delta', () => {
 
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLU' }));
 
-    // Server state is updated as before...
     expect(server.history.current.buzzes[0]!.answer).toBe('PLU');
 
-    // ...but the wire carries only the delta, on both legs (typer included).
     for (const messages of [p1Messages, p2Messages]) {
       expect(messages).toHaveLength(1);
       expect(JSON.parse(messages[0]![1])).toEqual({
@@ -1195,11 +1143,9 @@ describe('ANSWER_UPDATE delta', () => {
     const { p1, p2 } = setupBuzzed();
     const p1Messages = captureMessages(p1);
 
-    // Alice never buzzed — the reducer rejects her keystroke.
     p1.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'SNEAKY' }));
     expect(p1Messages).toHaveLength(0);
 
-    // Post-lock keystrokes are rejected too.
     p2.send('host', JSON.stringify({ type: 'LOCK_ANSWER', answer: 'PLUTO' }));
     const afterLock = captureMessages(p2);
     p2.send('host', JSON.stringify({ type: 'SET_ANSWER', text: 'PLUTO X' }));
@@ -1230,7 +1176,6 @@ describe('ANSWER_UPDATE delta', () => {
     const p1 = new MockTransport('player1');
     MockTransport.link(host, p1);
 
-    // Skipping the only clue drops into the Final Wager wager phase.
     p1.send('host', JSON.stringify({ type: 'SKIP_CLUE', clueId: 1 }));
     expect(server.history.current.status).toBe('FINAL_WAGER');
 

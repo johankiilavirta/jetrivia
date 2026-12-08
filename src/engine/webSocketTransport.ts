@@ -18,7 +18,6 @@ export class WebSocketTransport implements Transport {
   private errorCbs: ((err: string) => void)[] = [];
   private connectionLost = false;
 
-  /** Resolves with this peer's assigned ID once the relay sends "welcome". */
   readonly ready: Promise<string>;
 
   constructor(url: string) {
@@ -77,8 +76,6 @@ export class WebSocketTransport implements Transport {
     if (this.ws.readyState === WebSocket.OPEN) this.ws.close();
   }
 
-  /** True once the underlying socket is closing/closed (e.g. after the app
-   *  was suspended). Used to detect a dead connection on wake. */
   get isClosed(): boolean {
     return this.ws.readyState === WebSocket.CLOSING || this.ws.readyState === WebSocket.CLOSED;
   }
@@ -91,12 +88,10 @@ export class WebSocketTransport implements Transport {
     this.ws.send(JSON.stringify({ type: 'send', to: '*', payload: message }));
   }
 
-  /** Send a raw lobby/control message to the relay. */
   sendRaw(msg: object): void {
     this.ws.send(JSON.stringify(msg));
   }
 
-  /** Register a callback for non-standard relay messages (lobby protocol). */
   onRawMessage(cb: (msg: Record<string, unknown>) => void): void {
     this.rawMessageCbs.push(cb);
   }
@@ -113,7 +108,6 @@ export class WebSocketTransport implements Transport {
     this.messageCbs.push(cb);
   }
 
-  /** Register a callback for connection errors. */
   onError(cb: (err: string) => void): void {
     this.errorCbs.push(cb);
   }

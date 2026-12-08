@@ -4,7 +4,6 @@ import type { BoardDefinition } from '../../../data/boardTypes';
 import type { SessionMode } from '../../../session/sessionProvider';
 import { ROOM_NAMES } from '../../connectionModes';
 
-/** How long to wait for categories before revealing the room code alone. */
 const REVEAL_FALLBACK_MS = 800;
 
 export interface UseLobbyRevealOptions {
@@ -65,7 +64,6 @@ export function useLobbyReveal({
   const [fallbackElapsed, setFallbackElapsed] = useState(false);
   const hasRoom = roomCode > 0;
 
-  // ── Initial reveal ────────────────────────────────────────────────────────
   useEffect(() => {
     if (!hasRoom || revealed) return;
     const timer = setTimeout(() => setFallbackElapsed(true), REVEAL_FALLBACK_MS);
@@ -84,7 +82,6 @@ export function useLobbyReveal({
     else categoriesVisible.setValue(0);
   }, [categoriesVisible, realBoard, revealed]);
 
-  // ── Code label: set directly while hidden, fade-swap once visible ────────
   const label = codeLabelFor(roomCode, canStart, sessionMode);
   const [codeLabelText, setCodeLabelText] = useState(label);
 
@@ -105,7 +102,6 @@ export function useLobbyReveal({
     });
   }, [codeLabelOpacity, codeLabelText, label, revealed]);
 
-  // ── Fade out when the game starts ─────────────────────────────────────────
   const onFadeOutDoneRef = useRef(onFadeOutDone);
   onFadeOutDoneRef.current = onFadeOutDone;
   const fadeStartedRef = useRef(false);

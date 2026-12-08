@@ -1,26 +1,14 @@
-/**
- * Shared geometry and timing for the activation lights. The native
- * implementation (ActivationLights.tsx) animates per-lamp opacities through
- * the native driver; the web implementation (ActivationLights.web.tsx)
- * schedules the identical timeline as compositor-run CSS transitions.
- * The numbers live here so the two renditions can never drift apart.
- */
+/** Geometry and timing shared by the native and web activation lights, so the
+ *  two renditions can't drift apart. */
 
-export const LIGHT_COUNT = 171; // High density "electric blue LEDs" // Dense enough for modern look, sparse enough to avoid RN graph limits
+export const LIGHT_COUNT = 171;
 
-/** The band's resting distance above its layer's bottom edge — glued
- *  tightly under the clue card (a subtle 4px gap). Exported so the clue
- *  screen can compute the strip's ride up onto the answer sheet's crown. */
 export const LIGHTS_REST_BOTTOM = 38;
 
-/** Fully-lit pause after the instant buzzer activation frame and before the
- *  outside-in drain begins. Reduced 75% from the original 1320ms cadence. */
 export const FLASH_MS = 330;
 
-/** Fully-lit hold before the drain starts for the shared answer window. */
 export const HOLD_MS = 1000;
 
-/** Extinguished lamps stay faintly visible, like the real board's dark LEDs. */
 export const OFF_OPACITY = 0.15;
 
 /** The strip spans 96% of the clue card, which spans 90% of the screen

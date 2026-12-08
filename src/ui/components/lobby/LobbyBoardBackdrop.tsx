@@ -16,7 +16,6 @@ import { colors, grid, type as typeTokens } from '../../theme/tokens';
 import type { LobbyCategoryPreview } from './useLobbyGameInfo';
 
 const EMPTY_BURNED: number[] = [];
-// Gradient: split between original and previous tweak for balance.
 const GRADIENT_LOCATIONS: [number, number] = [0.10, 0.47];
 const BLANK_DEMO_BOARD: BoardDefinition = {
   categories: demoBoard.categories.map(c => ({ ...c, name: '' })),
@@ -30,11 +29,6 @@ export interface LobbyBoardBackdropProps {
   round2Categories: LobbyCategoryPreview[] | null;
 }
 
-/**
- * Renders the lobby's non-interactive board backdrop, its first-frame typeset
- * cover, the clickable Round 1 / Round 2 category preview toggle overlay, and
- * the bottom gradient fade.
- */
 export function LobbyBoardBackdrop({
   lobbyBoard,
   realBoard,
@@ -62,12 +56,9 @@ export function LobbyBoardBackdrop({
     });
   }, [backdropCoverOpacity]);
 
-  // ── R1/R2 category toggle ─────────────────────────────────────────────────
-  // Tapping a category header fades in the Round Two category name.
   const catAnimsRef = useRef<Animated.Value[]>([]);
   const toggledColsRef = useRef<Set<number>>(new Set());
 
-  // Keep per-column anims array in sync with column count.
   const colCount = lobbyBoard.categories.length;
   if (catAnimsRef.current.length !== colCount) {
     catAnimsRef.current = Array.from({ length: colCount }, (_, i) =>
@@ -75,7 +66,6 @@ export function LobbyBoardBackdrop({
     );
   }
 
-  // Reset toggles whenever a new game is loaded.
   useEffect(() => {
     toggledColsRef.current = new Set();
     catAnimsRef.current.forEach(a => a.setValue(0));
@@ -106,16 +96,13 @@ export function LobbyBoardBackdrop({
 
   return (
     <>
-      {/* 1. Game board as non-interactive backdrop */}
       <View style={styles.boardBackdrop} pointerEvents="none">
-        {/* Blank board (no category names) always visible as base layer */}
         <Board
           board={BLANK_DEMO_BOARD}
           burnedClueIds={EMPTY_BURNED}
           locked={true}
           onReady={handleBackdropBoardReady}
         />
-        {/* Real categories fade in on top once loaded */}
         {realBoard && (
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: categoriesVisible }]}>
             <Board board={realBoard} burnedClueIds={EMPTY_BURNED} locked={true} />
@@ -127,7 +114,6 @@ export function LobbyBoardBackdrop({
         />
       </View>
 
-      {/* 1b. Clickable category-toggle overlay (positioned over the board's category header row) */}
       {round2Categories && (
         <View
           style={[styles.catOverlayRow, { height: catRowH }]}
@@ -149,7 +135,6 @@ export function LobbyBoardBackdrop({
                 accessibilityRole="button"
                 accessibilityLabel={`Toggle Round Two category: ${r2Name}`}
               >
-                {/* R2 name fades in over the R1 name when toggled */}
                 <Animated.View
                   style={[StyleSheet.absoluteFill, styles.catOverlayPanel, { opacity: anim }]}
                   pointerEvents="none"
@@ -170,7 +155,6 @@ export function LobbyBoardBackdrop({
         </View>
       )}
 
-      {/* 2. Gradient: fades board into the background colour */}
       <LinearGradient
         pointerEvents="none"
         colors={[colors.backgroundTransparent, colors.background]}
@@ -182,7 +166,6 @@ export function LobbyBoardBackdrop({
 }
 
 const styles = StyleSheet.create({
-  // Board fills entire page as backdrop, with a little breathing room around edges
   boardBackdrop: {
     position: 'absolute',
     top: 6,
@@ -198,7 +181,6 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: colors.background,
   },
-  // Gradient covers the full screen from top, fading board out high up
   boardGradient: {
     position: 'absolute',
     top: 0,
@@ -206,7 +188,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  // ── Category R1/R2 toggle overlay ───────────────────────────────────────
   catOverlayRow: {
     position: 'absolute',
     top: 0,
@@ -218,7 +199,6 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
   },
-  // Full-cell overlay panel: same blue as board cells, fades in over R1 name
   catOverlayPanel: {
     backgroundColor: colors.cell,
     borderRadius: 1,

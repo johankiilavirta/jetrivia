@@ -37,11 +37,6 @@ export interface LobbyGameInfoState {
   lobbyBoard: BoardDefinition;
 }
 
-/**
- * Resolves the lobby's selected game preview (local archive or online relay),
- * assigns a stable initial random game for the host, and derives the backdrop
- * board definition.
- */
 export function useLobbyGameInfo({
   isHost,
   gameId,
@@ -67,8 +62,6 @@ export function useLobbyGameInfo({
     return info;
   }, []);
 
-  // Stable random imported game number used when no specific game is chosen.
-  // Picked once on mount so the board doesn't re-randomise on every render.
   const fallbackGameIdRef = useRef<number | null>(null);
   const randomGameAssignedRef = useRef(false);
   if (fallbackGameIdRef.current == null) {
@@ -104,13 +97,11 @@ export function useLobbyGameInfo({
       return;
     }
 
-    // When no specific game is set, use the fallback random id for the board backdrop.
     const resolvedId = (!gameId || !/^\d+$/.test(gameId) || Number(gameId) < 0)
       ? String(fallbackGameId)
       : gameId;
 
     if (resolvedId !== gameId) {
-      // Random/blank game — load locally for backdrop display only, no status feedback
       const info = loadGameInfo(Number(resolvedId));
       if (info) {
         setRound1Categories(info.round1 ?? null);
@@ -177,7 +168,6 @@ export function useLobbyGameInfo({
     const count = Math.min(round1Categories.length, visibleCategories ?? 6);
     return {
       categories: round1Categories.slice(0, count).map((cat, col) => {
-        // Append * (1 missing) or *N (N > 1 missing) to category name.
         const missing = Math.max(0, 5 - cat.clueCount);
         const suffix = missing === 0 ? '' : missing === 1 ? '*' : `*${missing}`;
         return {
@@ -191,7 +181,6 @@ export function useLobbyGameInfo({
     };
   }, [round1Categories, visibleCategories]);
 
-  // lobbyBoard is used by the overlay and column-count logic; falls back to demoBoard.
   const lobbyBoard = realBoard ?? demoBoard;
 
   return {

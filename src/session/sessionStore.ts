@@ -26,7 +26,6 @@ const CONNECTION_MODE_KEY = 'je-trivia/connection-mode';
 const VIBRATION_ENABLED_KEY = 'je-trivia/vibration-enabled';
 const TEXT_TO_SPEECH_ENABLED_KEY = 'je-trivia/text-to-speech-enabled';
 
-/** The transport the next hosted room uses. Joining follows the room code. */
 export type PreferredConnectionMode = SessionMode;
 
 /** Rooms live in relay memory; a session older than this is certainly dead. */
@@ -47,9 +46,7 @@ export interface SavedSession {
   epoch: number;
   /** Deterministic tie-breaker when competing hosts claim the same epoch. */
   leaderId: string;
-  /** Whether this device currently believes it is the authoritative host. */
   isHost: boolean;
-  /** Stable identity for match-history upserts across reconnect/failover. */
   matchInstanceId: string;
   matchStartedAt: number;
   savedAt: number;
@@ -60,13 +57,9 @@ export interface SavedSnapshot {
   board: GameData | null;
   matchInstanceId: string;
   matchStartedAt: number;
-  /** Connection mode the snapshot was taken in — RESUME GAME re-hosts
-   *  the same kind of room. */
   mode: SessionMode;
   savedAt: number;
 }
-
-// --- Player name ---
 
 export async function savePlayerName(name: string): Promise<void> {
   try { await AsyncStorage.setItem(PLAYER_NAME_KEY, name); } catch {}
@@ -75,8 +68,6 @@ export async function savePlayerName(name: string): Promise<void> {
 export async function loadPlayerName(): Promise<string | null> {
   try { return await AsyncStorage.getItem(PLAYER_NAME_KEY); } catch { return null; }
 }
-
-// --- Connection preference ---
 
 export async function savePreferredConnectionMode(mode: PreferredConnectionMode): Promise<void> {
   try { await AsyncStorage.setItem(CONNECTION_MODE_KEY, JSON.stringify({ mode })); } catch {}
@@ -95,8 +86,6 @@ export async function loadPreferredConnectionMode(): Promise<PreferredConnection
   }
 }
 
-// --- Local vibration preference ---
-
 export async function saveVibrationEnabled(enabled: boolean): Promise<void> {
   try { await AsyncStorage.setItem(VIBRATION_ENABLED_KEY, JSON.stringify({ enabled })); } catch {}
 }
@@ -112,8 +101,6 @@ export async function loadVibrationEnabled(): Promise<boolean | null> {
   }
 }
 
-// --- Host clue narration preference ---
-
 export async function saveTextToSpeechEnabled(enabled: boolean): Promise<void> {
   try { await AsyncStorage.setItem(TEXT_TO_SPEECH_ENABLED_KEY, JSON.stringify({ enabled })); } catch {}
 }
@@ -128,8 +115,6 @@ export async function loadTextToSpeechEnabled(): Promise<boolean | null> {
     return null;
   }
 }
-
-// --- Active session (rejoin) ---
 
 export async function saveSession(session: Omit<SavedSession, 'savedAt'>): Promise<void> {
   try {
@@ -177,8 +162,6 @@ export async function loadSession(): Promise<SavedSession | null> {
 export async function clearSession(): Promise<void> {
   try { await AsyncStorage.removeItem(SESSION_KEY); } catch {}
 }
-
-// --- Live-game snapshot (resume) ---
 
 let snapshotTimer: ReturnType<typeof setTimeout> | null = null;
 

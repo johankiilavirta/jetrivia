@@ -28,9 +28,7 @@ interface LobbyScreenProps {
   onLeave: () => void;
   onNewGame?: () => void;
   onJoinGame?: () => void;
-  /** Local sessions preview from the bundled archive; online uses the relay. */
   sessionMode?: SessionMode | undefined;
-  /** Transports the host may switch between while alone in the room. */
   connectionModes?: readonly SessionMode[];
   onConnectionModeChange?: (mode: SessionMode) => void;
   gameId?: string;
@@ -40,13 +38,10 @@ interface LobbyScreenProps {
   resumeBoard?: GameData | null;
   buzzerDelay?: string;
   onBuzzerDelayChange?: (delay: string) => void;
-  /** Lock an early buzzer out for 250ms. Default off. */
   buzzPenaltyEnabled?: boolean;
   onBuzzPenaltyChange?: (enabled: boolean) => void;
-  /** Host calls this to remove a player from the lobby. */
   onKickPlayer?: (peerId: string) => void;
   error?: string | null;
-  /** The game is ready to mount — fade the lobby out, then hand off. */
   fadeOut?: boolean;
   onFadeOutDone?: () => void;
 }
@@ -56,8 +51,6 @@ const EXIT_COMMIT_DISTANCE = 100;
 const EXIT_COMMIT_VELOCITY = 0.5;
 const START_COMMIT_DISTANCE = 90;
 const START_COMMIT_VELOCITY = 0.5;
-
-// ─── Main lobby screen ─────────────────────────────────────────────────────
 
 export function LobbyScreen(props: LobbyScreenProps) {
   const { onStart, onLeave } = props;
@@ -123,8 +116,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const leavingRef = useRef(false);
   const startRequestedRef = useRef(false);
 
-  // ── Sorted player slots (host always first) ───────────────────────────────
-
   const sortedSlots = useMemo((): (LobbyPlayer | null)[] => {
     const hostPlayer = props.players.find(p => p.isHost)
       // Pre-populate with local name so the bug never shows WAITING→name flash.
@@ -134,8 +125,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     const guestPlayer = props.players.find(p => !p.isHost) ?? null;
     return [hostPlayer, guestPlayer];
   }, [props.players, props.isHost, prefs.playerName]);
-
-  // ── Gesture handling ──────────────────────────────────────────────────────
 
   const returnGestureToRest = useCallback(() => {
     gestureAxisRef.current = null;
@@ -158,7 +147,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const leaveLobby = useCallback((_direction: -1 | 1) => {
     if (leavingRef.current) return;
     leavingRef.current = true;
-    // Page stays put; parent fades to black then transitions to menu.
     onLeave();
   }, [onLeave]);
 
@@ -235,11 +223,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     onPanResponderTerminate: returnGestureToRest,
   });
 
-  // ── Render ────────────────────────────────────────────────────────────────
-
-  // Chevron icons — mirror JoinGameScreen exactly:
-  // drag LEFT  → right-side ">" icon slides in from the right
-  // drag RIGHT → left-side  "<" icon slides in from the left
   const dragLeftChevronOpacity = pageX.interpolate({
     inputRange: [-EXIT_COMMIT_DISTANCE, -20, 0],
     outputRange: [1, 0.4, 0],
@@ -261,7 +244,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     extrapolate: 'clamp',
   });
 
-  // ── Start pill interpolations (mirrors horizontal chevrons off pageX) ───
   const startPillOpacity = startDragY.interpolate({
     inputRange: [-START_COMMIT_DISTANCE, -20, 0],
     outputRange: [1, 0.4, 0],
@@ -289,9 +271,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
           round2Categories={round2Categories}
         />
 
-        {/* 3. Interactive content layer */}
         <Animated.View style={[StyleSheet.absoluteFill, styles.contentLayer]}>
-          {/* Bottom section: lobby code above, player bugs at the very bottom */}
           <View style={styles.bottomSection}>
             <View>
               <Animated.View style={[styles.codeBlock, { opacity: codeVisible }]}>
@@ -303,7 +283,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
                 </Animated.Text>
               </Animated.View>
 
-              {/* Transport icon, right-aligned above the right player card */}
               {sessionMode && (
                 <Animated.View style={[styles.connectionMode, { opacity: codeVisible }]}>
                   <ConnectionModeButton
@@ -355,7 +334,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
           )}
         </Animated.View>
 
-        {/* Drag-left → right-side ">" chevron (matches JoinGameScreen) */}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -370,7 +348,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
           </View>
         </Animated.View>
 
-        {/* Drag-right → left-side "<" chevron (matches JoinGameScreen) */}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -385,7 +362,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
           </View>
         </Animated.View>
 
-        {/* Drag-up → bottom-center green START pill */}
         {canStart && (
           <Animated.View
             pointerEvents="none"
@@ -415,8 +391,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -431,23 +405,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   contentLayer: {
-    // sits above board + gradient
   },
-  // ── Bottom interactive section ─────────────────────────────────────────
   bottomSection: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     paddingHorizontal: 14,
-    paddingBottom: 18,  // keep bugs off the very bottom edge
+    paddingBottom: 18,
   },
   playerRow: {
     flexDirection: 'row',
     gap: 10,
-    // no bottom margin — paddingBottom on bottomSection handles the gap
   },
-  // ── Lobby code ─────────────────────────────────────────────────────────
   codeBlock: {
     alignItems: 'center',
     marginBottom: 12,
@@ -456,7 +426,7 @@ const styles = StyleSheet.create({
   connectionMode: {
     position: 'absolute',
     right: 0,
-    bottom: 12,  // sits on the code block's bottom margin, just above the cards
+    bottom: 12,
   },
   codeLabel: {
     fontFamily: typeTokens.board,
@@ -473,7 +443,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 10,
   },
-  // ── Exit chevron icons (JoinGameScreen pattern) ─────────────────────────
   exitIcon: {
     position: 'absolute',
     top: '45%',
@@ -515,7 +484,6 @@ const styles = StyleSheet.create({
     top: 15.25,
     transform: [{ rotate: '45deg' }],
   },
-  // ── Start pill ──────────────────────────────────────────────────────────
   startPill: {
     position: 'absolute',
     bottom: 100,

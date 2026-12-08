@@ -11,7 +11,7 @@ export interface LobbyPlayer {
 export interface LobbySlotBugProps {
   player: LobbyPlayer | null;
   slotIndex: number;       // 0 = host slot, 1 = guest slot
-  localIsHost: boolean;    // true if the local user is the host
+  localIsHost: boolean;
   settingsOpen: boolean;
   onSettings: () => void;
   onKick: () => void;
@@ -28,9 +28,6 @@ export function LobbySlotBug({ player, slotIndex, localIsHost, onSettings, onKic
       nameOpacity.setValue(0);
       return;
     }
-    // On the host's screen, the arriving guest fades into the existing host
-    // bug. The guest's own lobby uses the same instant name handoff as the
-    // rest of the join screen.
     if (localIsHost && !isHostSlot) {
       nameOpacity.setValue(0);
       requestAnimationFrame(() => {
@@ -65,7 +62,6 @@ export function LobbySlotBug({ player, slotIndex, localIsHost, onSettings, onKic
         </Animated.Text>
       )}
 
-      {/* Settings gear — only on host slot, only visible to the host */}
       {isHostSlot && localIsHost && (
         <Pressable
           style={bugStyles.settingsBtn}
@@ -103,8 +99,6 @@ export function LobbySlotBug({ player, slotIndex, localIsHost, onSettings, onKic
   );
 }
 
-// ─── Settings glyph (3-line equaliser icon) ────────────────────────────────
-
 function SettingsGlyph() {
   return (
     <View style={glyphStyles.wrap}>
@@ -125,7 +119,7 @@ const bugStyles = StyleSheet.create({
     borderRadius: 4,
     paddingVertical: 10,
     paddingHorizontal: 12,
-    paddingRight: 44,  // room for action button
+    paddingRight: 44,
     justifyContent: 'center',
     minHeight: 64,
   },

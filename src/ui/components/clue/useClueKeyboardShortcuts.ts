@@ -20,7 +20,6 @@ export interface KeyEventLike {
   preventDefault: () => void;
 }
 
-/** Pure key dispatcher for desktop/web clue shortcuts. */
 export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
   if ((e.key === 'p' || e.key === 'P') && s.onSkip) {
     e.preventDefault();
@@ -67,7 +66,6 @@ export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
   }
 }
 
-/** Binds desktop/web keyboard shortcuts to the live clue-screen state ref. */
 export function useClueKeyboardShortcuts(stateRef: RefObject<ClueKeyboardState>): void {
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;

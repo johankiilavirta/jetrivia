@@ -1,17 +1,7 @@
-/**
- * Runtime loader for user-imported game data.
- *
- * The App Store build contains no question archive. A player imports one
- * standalone JSON array in Settings; app/questionLibrary indexes that file
- * and this module retains the board conversion helpers used by the UI.
- */
-
 import { clueIdAt, type BoardDefinition, type ClueContent } from './boardTypes';
 import { getImportedGameCount, loadImportedGame } from './importedGameStore';
 import { STARTER_GAME } from './starterGame';
 import { sanitizeText } from '../engine/sanitizeText';
-
-// ── Types ──────────────────────────────────────────────────────────
 
 export interface CategoryData {
   name: string;
@@ -31,7 +21,6 @@ export interface GameIndex {
   seasons: { file: string; startGame: number; endGame: number }[];
 }
 
-/** Lightweight metadata used by the game-selection preview. */
 export interface GameInfo {
   airDate: string;
   season: number | null;
@@ -39,11 +28,6 @@ export interface GameInfo {
   round2: { name: string; clueCount: number }[];
 }
 
-// ── Public API ─────────────────────────────────────────────────────
-
-/**
- * Load the game index. Returns cached result on subsequent calls.
- */
 export function loadGameIndex(): GameIndex {
   // Game 0 is always available but intentionally excluded from this count so
   // random selection uses imported games whenever the user has loaded them.
@@ -56,18 +40,11 @@ export function loadGameIndex(): GameIndex {
   };
 }
 
-/**
- * Find and return a specific game by its sequential game number.
- */
 export function loadGame(gameNumber: number): GameData | null {
   if (gameNumber === 0) return STARTER_GAME;
   return loadImportedGame(gameNumber);
 }
 
-/**
- * Read selection metadata from the imported archive. Nearby and Bluetooth
- * games never need an internet relay merely to preview a chosen game.
- */
 export function loadGameInfo(gameNumber: number): GameInfo | null {
   const game = loadGame(gameNumber);
   if (!game) return null;
@@ -86,9 +63,6 @@ export function loadGameInfo(gameNumber: number): GameInfo | null {
   };
 }
 
-/**
- * Pick a random game number from 1..total.
- */
 export function getRandomGameNumber(total: number): number {
   return Math.floor(Math.random() * total) + 1;
 }
@@ -142,7 +116,6 @@ export function getVisibleBoard(
 
   const burnPos = new Map(burnedClueIds.map((id, i) => [id, i] as const));
 
-  // Collect original visible columns that are fully burned, sorted earliest first.
   const completions: { col: number; completedAt: number }[] = [];
   for (let col = 0; col < visible.length; col++) {
     const clues = visible[col]!.clues;
@@ -172,10 +145,6 @@ function roundCategories(game: GameData, round: RoundNumber): CategoryData[] {
   return round === 2 ? (game.round2 ?? []) : game.round1;
 }
 
-/**
- * Convert one round of a GameData object into the BoardDefinition used by the
- * UI. Clue IDs are laid out column-major (col * 5 + row) and offset by round.
- */
 export function toBoardDefinition(game: GameData, round: RoundNumber = 1): BoardDefinition {
   const offset = (round - 1) * ROUND_STRIDE;
   return {
@@ -189,10 +158,6 @@ export function toBoardDefinition(game: GameData, round: RoundNumber = 1): Board
   };
 }
 
-/**
- * Build a clue-content getter matching the `getClueContent` signature. The
- * clue id's range selects the round, so a single getter serves both rounds.
- */
 export function makeClueGetter(game: GameData): (id: number) => ClueContent {
   return (id: number): ClueContent => {
     const round: RoundNumber = id >= ROUND_STRIDE ? 2 : 1;

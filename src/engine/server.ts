@@ -24,33 +24,23 @@ export interface ServerOptions {
   timer?: Timer;
   /** Peer id of the room host. Only this peer may control clue narration. */
   hostPeerId?: string;
-  /** Safety fallback if a narrating host disappears without finishing. */
   narrationMaxMs?: number;
-  /** Hold every regular clue for host-device narration. */
   narrationEnabled?: boolean;
-  /** Reading lockout: time before the buzz window opens */
   readingMs?: number;
-  /** How long the buzz window stays open */
   buzzerMs?: number;
-  /** How long an expired clue lingers before returning to the board */
   dismissMs?: number;
   /** Fallback lock timeout when a restored answer has no known shared buzz-window start */
   answerMs?: number;
-  /** Total number of clues on the board (default 30) */
   totalClues?: number;
-  /** Exact Round One clue ids for assigning the first Round Two selection. */
   round1ClueIds?: number[];
   /** Resume a saved game: start from this state instead of a fresh board.
    *  When set, `playerNames` is ignored — seats reattach to the state's
    *  players by name matching on connect. */
   initialState?: GameState;
-  /** Final Wager clue if available */
   finalClue?: { category: string; text: string; answer: string } | null;
-  /** Penalize a buzz during clue reading with a 250ms player lockout. */
   buzzPenaltyEnabled?: boolean;
 }
 
-/** Actions clients are allowed to send. Timer actions are server-only. */
 const CLIENT_ACTIONS = new Set(['SELECT_CLUE', 'BUZZ', 'SET_ANSWER', 'LOCK_ANSWER', 'UNLOCK_ANSWER', 'JUDGE_ANSWER', 'SKIP_CLUE', 'PASS_CLUE', 'DISMISS_CLUE']);
 
 /** Undo/redo land only on these statuses; the transient in-clue phases
@@ -101,7 +91,6 @@ export function createServer(
   let phaseTimerId: unknown = null;
   let narratedClueId: number | null = null;
   let narrationEnabled = initialNarrationEnabled;
-  /** Wall-clock time when the current buzz window opened (Date.now()). */
   let buzzWindowOpenAt: number | null = null;
   /** Wall-clock time just before the active clue was first broadcast. Used
    *  only as a conservative fallback/upper bound for client elapsed times. */
@@ -109,12 +98,9 @@ export function createServer(
   /** Latency-normalized elapsed time for each accepted buzz on this clue.
    *  Kept server-side so transport metadata never pollutes saved game state. */
   const buzzOrderMsByPlayer = new Map<string, number>();
-  /** Players who attempted to buzz before the current window opened. */
   const earlyBuzzPlayerIds = new Set<string>();
-  /** Server-clock deadline for each active early-buzz penalty. */
   const earlyBuzzLockedUntil = new Map<string, number>();
 
-  /** One lock timer per unlocked buzzer during ordinary clues. */
   const answerTimerIds = new Map<string, unknown>();
 
   function clearPhaseTimer(): void {
@@ -210,8 +196,6 @@ export function createServer(
     }
   }
 
-  /** Unified post-dispatch path: phase timer re-arms only on a status
-   *  change, answer timers reconcile differentially, then broadcast. */
   function applyAction(action: Action, opts: { transient?: boolean } = {}): void {
     const prevStatus = server.history.current.status;
     const next = dispatch(server.history, action, opts);
@@ -222,12 +206,9 @@ export function createServer(
       armPhaseTimer();
     }
     syncAnswerTimers();
-    // Typing is the wire's hot path: a SET_ANSWER only rewrites one buzz's
-    // answer text, so broadcast a small delta instead of the full snapshot
-    // (~100 bytes vs several KB — on Bluetooth that's 1 chunk vs dozens).
-    // Clients apply it through the same reducer; peers that don't know the
-    // type ignore it and self-heal at the next full snapshot (every other
-    // action, including LOCK_ANSWER which carries the final text).
+    // Typing is the hot path: send a ~100-byte delta instead of a multi-KB
+    // snapshot (1 Bluetooth chunk instead of dozens). Clients that don't know
+    // the type catch up at the next full snapshot.
     if (action.type === 'SET_ANSWER') {
       broadcastAnswerUpdate(action.playerId, action.text);
     } else {
@@ -238,8 +219,6 @@ export function createServer(
   function broadcastAnswerUpdate(playerId: string, text: string): void {
     const clueId = server.history.current.activeClue?.id;
     if (clueId == null) {
-      // SET_ANSWER only applies with an active clue, so this can't happen;
-      // fall back to the always-correct full snapshot if it somehow does.
       broadcastState(transport, server);
       return;
     }
@@ -254,7 +233,6 @@ export function createServer(
     applyAction(action);
   }
 
-  /** Peers that connected but couldn't get a player slot yet. */
   const waitingPeers = new Set<string>();
 
   function tryAssign(peerId: string, playerName?: string): void {
@@ -267,7 +245,6 @@ export function createServer(
       : undefined;
 
     if (byName) {
-      // Clean up old peer mapping for this player slot
       for (const [pId, plId] of server.playerPeers.entries()) {
         if (plId === byName && pId !== peerId) {
           server.playerPeers.delete(pId);
@@ -293,7 +270,6 @@ export function createServer(
   transport.onPeerDisconnected((peerId) => {
     server.playerPeers.delete(peerId);
     waitingPeers.delete(peerId);
-    // A slot freed up — assign any peers that were waiting.
     for (const waiting of waitingPeers) {
       tryAssign(waiting);
     }
@@ -373,8 +349,6 @@ export function createServer(
     if (parsed.type === 'UNDO') {
       if (!canUndo(server.history)) return;
       const prev = server.history;
-      // Step back once to leave the current state, then skip intermediate
-      // states and stop at the next meaningful boundary.
       server.history = undo(server.history);
       while (
         canUndo(server.history) &&
@@ -393,8 +367,6 @@ export function createServer(
 
     if (parsed.type === 'REDO') {
       if (!canRedo(server.history)) return;
-      // Step forward once, then skip intermediate states and stop at
-      // the next meaningful boundary.
       server.history = redo(server.history);
       while (
         canRedo(server.history) &&
@@ -410,7 +382,6 @@ export function createServer(
       return;
     }
 
-    // Clients may only send player actions — timer actions are server-only
     if (!CLIENT_ACTIONS.has(parsed.type)) return;
 
     // A tap may only accelerate the dedicated three-second shared-skip
@@ -510,8 +481,6 @@ export function createServer(
         delete action.reactionMs;
       }
     }
-    // Keystrokes are transient: they update state without growing the
-    // undo stack.
     applyAction(action, { transient: action.type === 'SET_ANSWER' });
   });
 

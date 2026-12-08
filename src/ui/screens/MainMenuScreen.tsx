@@ -64,7 +64,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
   const rootRef = useRef<View>(null);
   const joinButtonRef = useRef<View>(null);
 
-  // ── Settings panel state ──────────────────────────────────────────────────
   const [showSettings, setShowSettings] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [activeField, setActiveField] = useState<SettingsField | null>(null);
@@ -76,7 +75,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
     relayPort: { y: 0, height: 0 },
   });
 
-  // ── Keyboard sheet ────────────────────────────────────────────────────────
   const sheet = useKeyboardSheet(
     undefined,
     () => setActiveField(null),
@@ -138,7 +136,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
     return () => window.removeEventListener('keydown', handler);
   }, [activeField, backspaceChar, sheet, insertChar]);
 
-  // ── Open / close settings ─────────────────────────────────────────────────
   const { close: closeSheet } = sheet;
   const openSettings = useCallback(() => {
     closeSheet();
@@ -146,7 +143,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
   }, [closeSheet]);
   const handleSettingsClosed = useCallback(() => setShowSettings(false), []);
 
-  // ── Join game with source rect ────────────────────────────────────────────
   const openJoinGame = () => {
     const root = rootRef.current;
     const button = joinButtonRef.current;
@@ -210,14 +206,12 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
         </View>
       </ScrollView>
 
-      {/* Settings panel — gradient grows from bottom, content fades in */}
       {showSettings && (
         <SettingsOverlay onClosed={handleSettingsClosed} onCloseStart={closeSheet}>
         <View style={styles.settingsContent}>
           <Text style={styles.settingsTitle}>SETTINGS</Text>
 
           <View style={styles.settingsTwoCol}>
-            {/* ── Left column: player identity + connection mode ── */}
             <View style={styles.settingsColLeft}>
               <View style={styles.settingGroup}>
                 <Text style={styles.label} numberOfLines={1}>PLAYER NAME</Text>
@@ -271,7 +265,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
 
             </View>
 
-            {/* ── Right column: toggles + advanced ── */}
             <View style={styles.settingsColRight}>
               <View style={styles.settingGroup}>
                 <Text style={styles.label} numberOfLines={1}>VIBRATION</Text>
@@ -435,8 +428,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: colors.gold,
   },
-  // ── Settings gradient backdrop ───────────────────────────────────────────
-  // ── Settings content ─────────────────────────────────────────────────────
   settingsContent: {
     flex: 1,
     paddingHorizontal: 24,

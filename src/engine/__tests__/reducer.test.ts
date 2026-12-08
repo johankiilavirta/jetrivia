@@ -16,21 +16,19 @@ const clue = (id: number, value = 200) => ({
   value,
 });
 
-/** Select a clue and open the buzz window (the common path to a buzzable state) */
 function openClue(state: GameState, playerId: string, id = 1, value = 200): GameState {
   state = reducer(state, { type: 'SELECT_CLUE', playerId, clue: clue(id, value) });
   return reducer(state, { type: 'BUZZER_OPEN' });
 }
 
-/** Both players buzz (bob first), type, and lock — lands in REVEAL. */
 function bothAnswered(state: GameState, id = 1, value = 200): GameState {
   state = openClue(state, 'alice', id, value);
   state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
-  state = reducer(state, { type: 'BUZZ', playerId: 'alice' }); // → ANSWERING
+  state = reducer(state, { type: 'BUZZ', playerId: 'alice' });
   state = reducer(state, { type: 'SET_ANSWER', playerId: 'bob', text: 'BOBS ANSWER' });
   state = reducer(state, { type: 'SET_ANSWER', playerId: 'alice', text: 'ALICES ANSWER' });
   state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'bob' });
-  return reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' }); // → REVEAL
+  return reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' });
 }
 
 describe('createInitialState', () => {
@@ -70,14 +68,14 @@ describe('SELECT_CLUE', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = { ...state, currentTurnPlayerId: 'alice' };
     const next = reducer(state, { type: 'SELECT_CLUE', playerId: 'bob', clue: clue(1) });
-    expect(next.status).toBe('CHOOSE_CLUE'); // no change
+    expect(next.status).toBe('CHOOSE_CLUE');
   });
 
   it('cannot pick a burned clue', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = { ...state, burnedClueIds: [1] };
     const next = reducer(state, { type: 'SELECT_CLUE', playerId: 'alice', clue: clue(1) });
-    expect(next.status).toBe('CHOOSE_CLUE'); // no change
+    expect(next.status).toBe('CHOOSE_CLUE');
   });
 
   it('resets buzzes from any stale state', () => {
@@ -104,14 +102,13 @@ describe('SKIP_CLUE', () => {
     state = { ...state, currentTurnPlayerId: 'alice' };
     const next = reducer(state, { type: 'SKIP_CLUE', playerId: 'bob', clueId: 3 });
     expect(next.burnedClueIds).toContain(3);
-    expect(next.currentTurnPlayerId).toBe('alice'); // board skip leaves turn untouched
+    expect(next.currentTurnPlayerId).toBe('alice');
   });
 
   it('skips the active clue when one is up, returning the turn to its picker', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = reducer(state, { type: 'SELECT_CLUE', playerId: 'bob', clue: clue(4) });
     expect(state.status).toBe('CLUE_READING');
-    // clueId in the action is ignored — the active clue (4) is what gets burned.
     const next = reducer(state, { type: 'SKIP_CLUE', playerId: 'alice', clueId: 999 });
     expect(next.status).toBe('CHOOSE_CLUE');
     expect(next.activeClue).toBeNull();
@@ -123,7 +120,7 @@ describe('SKIP_CLUE', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = { ...state, burnedClueIds: [2] };
     const next = reducer(state, { type: 'SKIP_CLUE', playerId: 'alice', clueId: 2 });
-    expect(next).toBe(state); // unchanged reference
+    expect(next).toBe(state);
   });
 
   it('ends the game when the last clue is skipped', () => {
@@ -267,14 +264,14 @@ describe('BUZZ', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = reducer(state, { type: 'SELECT_CLUE', playerId: 'alice', clue: clue(1) });
     const next = reducer(state, { type: 'BUZZ', playerId: 'bob' });
-    expect(next).toBe(state); // reference equality — no change
+    expect(next).toBe(state);
   });
 
   it('first buzz appends an empty entry without closing the window', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = openClue(state, 'alice');
     const next = reducer(state, { type: 'BUZZ', playerId: 'bob' });
-    expect(next.status).toBe('BUZZ_OPEN'); // alice can still buzz
+    expect(next.status).toBe('BUZZ_OPEN');
     expect(next.buzzes).toEqual([{ playerId: 'bob', answer: '', locked: false }]);
   });
 
@@ -283,7 +280,7 @@ describe('BUZZ', () => {
     state = openClue(state, 'alice');
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
     state = reducer(state, { type: 'BUZZ', playerId: 'alice' });
-    expect(state.status).toBe('ANSWERING'); // everyone buzzed — window moot
+    expect(state.status).toBe('ANSWERING');
     expect(state.buzzes.map(b => b.playerId)).toEqual(['bob', 'alice']);
   });
 
@@ -305,7 +302,7 @@ describe('BUZZ', () => {
   it('cannot buzz during CHOOSE_CLUE', () => {
     const state = createInitialState(['Alice', 'Bob']);
     const next = reducer(state, { type: 'BUZZ', playerId: 'alice' });
-    expect(next).toBe(state); // reference equality — no change
+    expect(next).toBe(state);
   });
 
   it('cannot buzz during CLUE_EXPIRED', () => {
@@ -321,7 +318,7 @@ describe('BUZZ', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = openClue(state, 'alice');
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
-    state = reducer(state, { type: 'TIMEOUT' }); // window expires while bob types
+    state = reducer(state, { type: 'TIMEOUT' });
     expect(state.status).toBe('ANSWERING');
     const next = reducer(state, { type: 'BUZZ', playerId: 'alice' });
     expect(next).toBe(state);
@@ -335,7 +332,7 @@ describe('SET_ANSWER', () => {
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
     state = reducer(state, { type: 'SET_ANSWER', playerId: 'bob', text: 'PLUTO' });
     expect(getBuzz(state, 'bob')!.answer).toBe('PLUTO');
-    expect(state.status).toBe('BUZZ_OPEN'); // no status change
+    expect(state.status).toBe('BUZZ_OPEN');
   });
 
   it('updates during ANSWERING too', () => {
@@ -409,9 +406,9 @@ describe('LOCK_ANSWER', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = openClue(state, 'alice');
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
-    state = reducer(state, { type: 'BUZZ', playerId: 'alice' }); // → ANSWERING
+    state = reducer(state, { type: 'BUZZ', playerId: 'alice' });
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'bob' });
-    expect(state.status).toBe('ANSWERING'); // alice still typing
+    expect(state.status).toBe('ANSWERING');
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' });
     expect(state.status).toBe('REVEAL');
   });
@@ -460,7 +457,7 @@ describe('TIMEOUT', () => {
     expect(state.status).toBe('CLUE_EXPIRED');
     expect(state.activeClue!.id).toBe(1);
     expect(state.burnedClueIds).not.toContain(1);
-    expect(state.currentTurnPlayerId).toBeNull(); // no turn change yet
+    expect(state.currentTurnPlayerId).toBeNull();
   });
 
   it('someone still typing: closes the window into ANSWERING', () => {
@@ -484,15 +481,12 @@ describe('TIMEOUT', () => {
     const idle = createInitialState(['Alice', 'Bob']);
     expect(reducer(idle, { type: 'TIMEOUT' })).toBe(idle);
 
-    // During reading lockout
     const reading = reducer(idle, { type: 'SELECT_CLUE', playerId: 'alice', clue: clue(1) });
     expect(reducer(reading, { type: 'TIMEOUT' })).toBe(reading);
 
-    // Already expired
     const expired = reducer(openClue(idle, 'alice'), { type: 'TIMEOUT' });
     expect(reducer(expired, { type: 'TIMEOUT' })).toBe(expired);
 
-    // While answering
     let answering = openClue(idle, 'alice');
     answering = reducer(answering, { type: 'BUZZ', playerId: 'bob' });
     answering = reducer(answering, { type: 'TIMEOUT' });
@@ -510,8 +504,6 @@ describe('judgedPlayerId', () => {
   });
 
   it('walks buzz order, not player order', () => {
-    // Bob buzzed before alice, so bob is judged first even though alice
-    // comes first in the players record.
     const state = bothAnswered(createInitialState(['Alice', 'Bob']));
     expect(judgedPlayerId(state)).toBe('bob');
     const next = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false });
@@ -538,7 +530,7 @@ describe('JUDGE_ANSWER', () => {
     state = bothAnswered(state, 1, 200);
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false });
 
-    expect(state.status).toBe('REVEAL'); // alice's answer is up next
+    expect(state.status).toBe('REVEAL');
     expect(state.players['bob']!.score).toBe(-200);
     expect(state.activeClue!.failedPlayerIds).toContain('bob');
     expect(judgedPlayerId(state)).toBe('alice');
@@ -549,8 +541,8 @@ describe('JUDGE_ANSWER', () => {
     state = bothAnswered(state, 1, 200);
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false, penalty: false });
 
-    expect(state.status).toBe('REVEAL'); // alice's answer is up next
-    expect(state.players['bob']!.score).toBe(0); // unchanged score
+    expect(state.status).toBe('REVEAL');
+    expect(state.players['bob']!.score).toBe(0);
     expect(state.activeClue!.failedPlayerIds).toContain('bob');
     expect(state.activeClue!.wrongPlayerIds).not.toContain('bob');
     expect(judgedPlayerId(state)).toBe('alice');
@@ -580,12 +572,12 @@ describe('JUDGE_ANSWER', () => {
 
   it('all buzzers wrong: burns clue, original picker keeps turn', () => {
     let state = createInitialState(['Alice', 'Bob']);
-    state = bothAnswered(state, 1, 200); // alice picked
+    state = bothAnswered(state, 1, 200);
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false });
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'alice', correct: false });
 
     expect(state.status).toBe('CHOOSE_CLUE');
-    expect(state.currentTurnPlayerId).toBe('alice'); // original picker
+    expect(state.currentTurnPlayerId).toBe('alice');
     expect(state.burnedClueIds).toContain(1);
     expect(state.buzzes).toEqual([]);
   });
@@ -595,7 +587,7 @@ describe('JUDGE_ANSWER', () => {
     state = openClue(state, 'alice', 1, 200);
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'bob', answer: 'NOPE' });
-    state = reducer(state, { type: 'TIMEOUT' }); // → REVEAL
+    state = reducer(state, { type: 'TIMEOUT' });
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false });
 
     expect(state.status).toBe('CHOOSE_CLUE');
@@ -644,7 +636,6 @@ describe('JUDGE_ANSWER', () => {
 
   it('only the judged player can be judged', () => {
     const state = bothAnswered(createInitialState(['Alice', 'Bob']));
-    // Bob buzzed first — alice isn't on the stand yet
     const next = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'alice', correct: true });
     expect(next).toBe(state);
   });
@@ -654,7 +645,7 @@ describe('JUDGE_ANSWER', () => {
     state = openClue(state, 'alice');
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
     const next = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: true });
-    expect(next).toBe(state); // still typing — no judging before the reveal
+    expect(next).toBe(state);
   });
 });
 
@@ -710,7 +701,7 @@ describe('GAME_OVER', () => {
 
     state = openClue(state, 'alice', 30);
     state = reducer(state, { type: 'TIMEOUT' });
-    expect(state.status).toBe('CLUE_EXPIRED'); // linger first, even on the last clue
+    expect(state.status).toBe('CLUE_EXPIRED');
     state = reducer(state, { type: 'DISMISS_CLUE' });
 
     expect(state.status).toBe('GAME_OVER');
@@ -727,7 +718,6 @@ describe('per-player stats', () => {
     expect(state.players['bob']!.correct).toBe(1);
     expect(state.players['bob']!.incorrect).toBe(0);
     expect(state.players['bob']!.scoreHistory).toEqual([0, 400]);
-    // Other player gets a flat history point
     expect(state.players['alice']!.scoreHistory).toEqual([0, 0]);
     expect(state.players['alice']!.correct).toBe(0);
   });
@@ -749,11 +739,10 @@ describe('per-player stats', () => {
     state = bothAnswered(state, 1, 200);
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: false });
 
-    // Bob is incorrect but clue is still live — no scoreHistory push yet
     expect(state.players['bob']!.incorrect).toBe(1);
-    expect(state.players['bob']!.scoreHistory).toEqual([0]); // unchanged
-    expect(state.players['alice']!.scoreHistory).toEqual([0]); // unchanged
-    expect(state.status).toBe('REVEAL'); // alice on the stand
+    expect(state.players['bob']!.scoreHistory).toEqual([0]);
+    expect(state.players['alice']!.scoreHistory).toEqual([0]);
+    expect(state.status).toBe('REVEAL');
   });
 
   it('correct after wrong: both get stats and history updated on burn', () => {
@@ -766,7 +755,6 @@ describe('per-player stats', () => {
     expect(state.players['bob']!.score).toBe(-200);
     expect(state.players['alice']!.correct).toBe(1);
     expect(state.players['alice']!.score).toBe(200);
-    // scoreHistory: bob got no point on his wrong (clue still live), alice's correct burns it
     expect(state.players['alice']!.scoreHistory).toEqual([0, 200]);
     expect(state.players['bob']!.scoreHistory).toEqual([0, -200]);
   });
@@ -794,12 +782,10 @@ describe('per-player stats', () => {
   it('accumulates stats across multiple clues', () => {
     let state = createInitialState(['Alice', 'Bob']);
 
-    // Clue 1: bob correct (alice picks since no turn set yet)
     state = bothAnswered(state, 1, 200);
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: true });
     expect(state.currentTurnPlayerId).toBe('bob');
 
-    // Clue 2: bob wrong, alice correct (bob picks since he won clue 1)
     state = openClue(state, 'bob', 2, 400);
     state = reducer(state, { type: 'BUZZ', playerId: 'bob' });
     state = reducer(state, { type: 'BUZZ', playerId: 'alice' });
@@ -843,7 +829,6 @@ describe('buzz stats', () => {
   it('sums reactionMs into reactionMsTotal and accumulates across clues', () => {
     let state = createInitialState(['Alice', 'Bob']);
 
-    // Clue 1: bob first (200ms), alice second (500ms), bob correct
     state = openClue(state, 'alice', 1, 200);
     state = reducer(state, { type: 'BUZZ', playerId: 'bob', reactionMs: 200 });
     state = reducer(state, { type: 'BUZZ', playerId: 'alice', reactionMs: 500 });
@@ -855,7 +840,6 @@ describe('buzz stats', () => {
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' });
     state = reducer(state, { type: 'JUDGE_ANSWER', playerId: 'bob', correct: true });
 
-    // Clue 2: only alice buzzes (100ms), wrong
     state = openClue(state, 'bob', 2, 400);
     state = reducer(state, { type: 'BUZZ', playerId: 'alice', reactionMs: 100 });
     state = reducer(state, { type: 'LOCK_ANSWER', playerId: 'alice' });
@@ -906,10 +890,9 @@ describe('buzz stats', () => {
     let state = createInitialState(['Alice', 'Bob']);
     state = openClue(state, 'alice');
     state = reducer(state, { type: 'BUZZ', playerId: 'bob', reactionMs: 100 });
-    state = reducer(state, { type: 'BUZZ', playerId: 'bob', reactionMs: 100 }); // duplicate
+    state = reducer(state, { type: 'BUZZ', playerId: 'bob', reactionMs: 100 });
     expect(state.players['bob']).toMatchObject({ buzzCount: 1, reactionMsTotal: 100 });
 
-    // Reading lockout: buzz rejected, nothing counted
     let reading = createInitialState(['Alice', 'Bob']);
     reading = reducer(reading, { type: 'SELECT_CLUE', playerId: 'alice', clue: clue(1) });
     const next = reducer(reading, { type: 'BUZZ', playerId: 'bob', reactionMs: 100 });

@@ -40,14 +40,12 @@ export function ScoreChart({ players, width, height }: ScoreChartProps) {
   const toX = (i: number) => PAD_LEFT + (maxLen > 1 ? (i / (maxLen - 1)) * plotW : plotW / 2);
   const toY = (v: number) => PAD_TOP + plotH - ((v - minVal) / (maxVal - minVal)) * plotH;
 
-  // Y-axis grid lines
   const nStep = niceInterval(rawMin, rawMax);
   const gridLines: number[] = [];
   const start = Math.ceil(rawMin / nStep) * nStep;
   for (let v = start; v <= rawMax; v += nStep) gridLines.push(v);
   if (!gridLines.includes(0)) gridLines.push(0);
 
-  // Build line segments for each player
   const segments: { x1: number; y1: number; x2: number; y2: number; color: string }[] = [];
   for (const player of players) {
     for (let i = 1; i < player.scores.length; i++) {
@@ -61,7 +59,6 @@ export function ScoreChart({ players, width, height }: ScoreChartProps) {
 
   return (
     <View style={[styles.container, { width, height }]}>
-      {/* Grid lines */}
       {gridLines.map(v => (
         <View
           key={`grid-${v}`}
@@ -75,7 +72,6 @@ export function ScoreChart({ players, width, height }: ScoreChartProps) {
         />
       ))}
 
-      {/* Y labels */}
       {gridLines.map(v => (
         <Text
           key={`label-${v}`}
@@ -86,7 +82,6 @@ export function ScoreChart({ players, width, height }: ScoreChartProps) {
         </Text>
       ))}
 
-      {/* Line segments */}
       {segments.map((seg, i) => {
         const dx = seg.x2 - seg.x1;
         const dy = seg.y2 - seg.y1;
@@ -111,7 +106,6 @@ export function ScoreChart({ players, width, height }: ScoreChartProps) {
         );
       })}
 
-      {/* Dots at each data point */}
       {players.map(player =>
         player.scores.map((s, i) => (
           <View

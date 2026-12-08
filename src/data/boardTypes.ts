@@ -1,11 +1,3 @@
-/**
- * Board and clue shapes shared by the data, session, and UI layers.
- *
- * `GameState` carries no clue content (only `burnedClueIds` / `totalClues`),
- * so the board layout — category names and per-cell dollar values — comes
- * from this separate structure.
- */
-
 export interface BoardDefinition {
   categories: {
     name: string;
@@ -13,10 +5,6 @@ export interface BoardDefinition {
   }[];
 }
 
-/**
- * Clue ids are laid out column-major: `clueIdAt(col, row) = col * 5 + row`.
- * Column = category index (0–4), row = value tier (0–4).
- */
 export function clueIdAt(col: number, row: number): number {
   return col * 5 + row;
 }

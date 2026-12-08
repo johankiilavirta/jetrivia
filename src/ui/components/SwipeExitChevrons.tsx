@@ -11,7 +11,6 @@ const DIRECTION_STYLE: Record<ChevronDirection, object | null> = {
   up: { transform: [{ rotate: '-90deg' }] },
 };
 
-/** Pure-View geometric chevron glyph used across swipe-to-exit indicators. */
 export function ChevronIcon({
   direction = 'right',
   color = '#FFFFFF',
@@ -28,18 +27,11 @@ export function ChevronIcon({
 }
 
 export interface HorizontalExitChevronsProps {
-  /** Horizontal drag offset (negative = swipe left, positive = swipe right). */
   pageX: Animated.Value;
-  /** Drag distance at which the chevron reaches full opacity and resting offset. */
   commitDistance: number;
-  /** Optional master visibility gate (e.g. flipped to 0 on committed exit). */
   visible?: Animated.Value | undefined;
 }
 
-/**
- * Paired left/right edge chevron pills driven by a horizontal drag `Animated.Value`.
- * All four interpolations are memoized so parent re-renders never recreate them mid-drag.
- */
 export function HorizontalExitChevrons({
   pageX,
   commitDistance,
@@ -47,7 +39,6 @@ export function HorizontalExitChevrons({
 }: HorizontalExitChevronsProps) {
   const anims = useMemo(
     () => ({
-      // Drag LEFT → right-side ">" pill slides in from the right edge
       rightOpacity: pageX.interpolate({
         inputRange: [-commitDistance, -20, 0],
         outputRange: [1, 0.4, 0],
@@ -58,7 +49,6 @@ export function HorizontalExitChevrons({
         outputRange: [0, 68],
         extrapolate: 'clamp',
       }),
-      // Drag RIGHT → left-side "<" pill slides in from the left edge
       leftOpacity: pageX.interpolate({
         inputRange: [0, 20, commitDistance],
         outputRange: [0, 0.4, 1],

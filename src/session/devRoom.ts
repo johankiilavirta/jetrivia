@@ -21,9 +21,7 @@ export interface SessionDevRoomOptions {
   buzzPenaltyEnabled: boolean;
 }
 
-/** The slice of `SessionController` the dev room may touch. */
 export interface DevRoomHost {
-  /** False once a newer attempt or `dispose()` superseded this one. */
   isCurrent: () => boolean;
   myPeerId: () => string | null;
   setMyPeerId: (peerId: string) => void;
@@ -67,8 +65,6 @@ export function runDevRoom(
         break;
       case 'room-error':
         if (msg.message === 'Room not found') {
-          // Recreate the room at the same fixed code so a second tab
-          // (EXPO_PUBLIC_PLAYERS=2) can deterministically join it.
           transport.createRoom(options.playerName, options.roomCode);
         } else {
           host.setLobbyError(msg.message as string);

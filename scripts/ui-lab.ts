@@ -27,6 +27,5 @@ spawn('npx', ['expo', 'start', '--web'], {
     EXPO_PUBLIC_UI_LAB_SCREEN: screen,
   },
   stdio: 'inherit',
-  // Lets npx resolve correctly on Windows.
   shell: true,
 });

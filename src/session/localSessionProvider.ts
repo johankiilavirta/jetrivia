@@ -23,18 +23,12 @@ const CANDIDATE_COMMIT_MS = 3000;
 export type LocalRole = 'host' | 'guest';
 type LivenessState = 'connected' | 'missed' | 'dead';
 
-/** What differs between the local transports. Everything else (lobby,
- *  board preload, heartbeats, host authority and failover) is shared. */
 export interface LocalTransportConfig {
   mode: 'bluetooth' | 'nearby';
-  /** The Expo native module; null outside an iOS development build. */
   native: NearbyNetworkNativeModule | null;
-  /** Transport name used in error messages, e.g. "Bluetooth". */
   label: string;
-  /** Peer ids this device reports as host or guest. */
   hostPeerId: string;
   guestPeerId: string;
-  /** Range a new room code is drawn from (see roomCodes.ts). */
   roomCodeMin: number;
   roomCodeMax: number;
   /** Bluetooth browse() takes the room code (it scans for a room-specific
@@ -68,11 +62,9 @@ type LocalControl = {
   startId?: number;
   message?: string;
   sentAt?: number;
-  /** Host's authoritative view of whether it can hear the guest. */
   guestLivenessState?: LivenessState;
 };
 
-/** A specific game by number, else a random imported game, else Game 0. */
 function pickGame(gameId?: number): GameData | null {
   if (gameId != null) return loadGame(gameId);
   const index = loadGameIndex();
@@ -143,9 +135,6 @@ class LocalServerTransport implements Transport {
   deliverRemote(peerId: string, message: string): void { this.messageCbs.forEach(cb => cb(peerId, message)); }
 }
 
-/** Two-player room lifecycle over a local native link (Bluetooth or
- *  Multipeer). The host runs the game server in-process and relays the
- *  guest's traffic over the native link. */
 export class LocalSessionProvider implements SessionProvider {
   readonly mode: LocalTransportConfig['mode'];
   readonly ready: Promise<string>;
@@ -263,8 +252,6 @@ export class LocalSessionProvider implements SessionProvider {
   startGame(options?: StartGameOptions): void {
     if (this.role !== 'host' || !this.native) return;
 
-    // Resuming a saved game? The snapshot carries the full GameState plus
-    // the board it was playing (mirrors the relay's start-game handling).
     const resume = options?.resume as { state?: GameState; board?: GameData | null } | undefined;
     const resumeState = resume ? validateResumeState(resume.state) : null;
     if (resume && !resumeState) return this.emitError('Saved game data is invalid');
@@ -471,9 +458,8 @@ export class LocalSessionProvider implements SessionProvider {
   }
 
   private handleNativeDisconnected(peerId: string): void {
-    // A watchdog may already have declared this exact peer dead and cleared
-    // remotePeerId. Ignore the later native disconnect in that case; emitting
-    // it twice used to start two competing reconnect/promote flows in App.
+    // A watchdog may already have declared this peer dead and cleared
+    // remotePeerId. A second disconnect would start a competing reconnect.
     const wasGameplayPeer = this.remotePeerId === peerId;
     if (this.remotePeerId === peerId) {
       this.remotePeerId = null;
@@ -646,8 +632,6 @@ export class LocalSessionProvider implements SessionProvider {
       return;
     }
     if (this.role === 'guest' && control.type === 'authority-committed') {
-      // Our candidate host committed: adopt its bumped authority so future
-      // hellos/rejoins carry the new triple, and let the app re-save it.
       if (!this.acceptHostAuthority(control)) return;
       this.markHostSeen();
       this.emitControl(control as SessionControlMessage);
@@ -741,8 +725,6 @@ export class LocalSessionProvider implements SessionProvider {
     return true;
   }
 
-  /** Candidate → committed: take a fresh epoch + leaderId and announce it.
-   *  Fires when the lease expires or a guest joins the candidate. */
   private commitAuthority(): void {
     this.cancelCandidateCommit();
     if (this.closed || this.authorityStatus !== 'candidate') return;

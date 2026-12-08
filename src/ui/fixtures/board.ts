@@ -1,7 +1,3 @@
-/**
- * Static board definition for the design showcase.
- */
-
 import { clueIdAt, type BoardDefinition } from '../../data/boardTypes';
 
 const VALUES = [200, 400, 600, 800, 1000] as const;

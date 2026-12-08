@@ -15,8 +15,6 @@ export class NearbySessionProvider extends LocalSessionProvider {
       roomCodeMin: NEARBY_ROOM_MIN,
       roomCodeMax: NEARBY_ROOM_MAX,
       browseByRoomCode: false,
-      // Same liveness timings as Bluetooth: the 3s timeout rides out JS-thread
-      // stalls such as the keyboard opening (#64).
       heartbeatMs: 250,
       heartbeatMissedMs: 600,
       heartbeatTimeoutMs: 3000,

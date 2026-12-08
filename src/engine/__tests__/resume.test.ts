@@ -76,13 +76,10 @@ describe('resuming from a saved state', () => {
     transport.connect('peer-2', 'Bob');
 
     const clue = { id: 5, category: 'C', text: 'Q', answer: 'A', value: 200 };
-    // Burned clue: rejected even for the turn holder
     transport.deliver('peer-2', { type: 'SELECT_CLUE', clue });
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
-    // It's Bob's turn — Alice can't pick
     transport.deliver('peer-1', { type: 'SELECT_CLUE', clue: { ...clue, id: 7 } });
     expect(server.history.current.status).toBe('CHOOSE_CLUE');
-    // Bob picks an unburned clue and play continues
     transport.deliver('peer-2', { type: 'SELECT_CLUE', clue: { ...clue, id: 7 } });
     expect(server.history.current.status).toBe('CLUE_READING');
   });
@@ -102,9 +99,7 @@ describe('normalizeForResume', () => {
     expect(resumed.status).toBe('CHOOSE_CLUE');
     expect(resumed.activeClue).toBeNull();
     expect(resumed.buzzes).toEqual([]);
-    // The unfinished clue is NOT burned — it can be picked again
     expect(resumed.burnedClueIds).toEqual([0, 1, 5]);
-    // Scores and turn survive
     expect(resumed.players['alice']?.score).toBe(800);
     expect(resumed.currentTurnPlayerId).toBe('bob');
   });

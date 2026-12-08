@@ -1,9 +1,3 @@
-/**
- * Tracks per-match persistence metadata (stable matchInstanceId, start time,
- * game number, initial-snapshot latch) and writes ongoing/completed match
- * records plus on-device resume snapshots on every STATE_UPDATE.
- */
-
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
 import type { MatchPlayerResult, MatchResult } from './matchHistory';
@@ -43,11 +37,8 @@ export interface RecordStateUpdateInput {
 }
 
 export interface RecordStateUpdateOutcome {
-  /** True when GAME_OVER cleared the active session and snapshot. */
   clearedSession: boolean;
-  /** New resumeAvailable value when persistence is enabled (null when disabled). */
   resumeAvailable: boolean | null;
-  /** Promise resolving to the updated match history list, if a record was written. */
   matchesPromise: Promise<MatchResult[]> | null;
 }
 

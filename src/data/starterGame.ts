@@ -13,10 +13,7 @@ function category(name: string, clues: readonly CluePair[], multiplier = 1): Cat
   };
 }
 
-/**
- * Project-owned original fallback content. Game 0 is deliberately outside the
- * 1…N range assigned to user-imported question libraries.
- */
+/** Game 0 sits outside the 1…N range used by imported question files. */
 export const STARTER_GAME: GameData = {
   gameNumber: 0,
   airDate: 'BUILT-IN STARTER',

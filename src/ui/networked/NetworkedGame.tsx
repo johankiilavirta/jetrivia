@@ -48,7 +48,6 @@ interface NetworkedGameProps {
   onJoinGame?: () => void;
   onBoardVisible?: () => void;
   isResume?: boolean | undefined;
-  /** Locally recorded finished games, newest first (last-5 chips row). */
   recentMatches?: MatchResult[];
   sessionMode?: SessionMode | undefined;
 }
@@ -61,9 +60,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     setTextToSpeechEnabled,
     visibleCategories,
   } = useAppPreferences();
-  // createClient is called in App.tsx before this component mounts, so
-  // STATE_UPDATE messages are never lost. App.tsx passes the latest state
-  // down as initialState (updated on every STATE_UPDATE from the server).
   const [showLastClueButton, setShowLastClueButton] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expandedClueId, setExpandedClueId] = useState<number | null>(null);
@@ -108,8 +104,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   });
 
   const playerId = initialState?.playerId ?? null;
-  // Cache this phone's window-space board geometry so both local and remote
-  // selections can grow out of the correct cell on this particular screen.
   const handleBoardCellRect = useCallback((clueId: number, rect: CellRect) => {
     setBoardCellRects(current => {
       const previous = current[clueId];
@@ -125,9 +119,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
       return { ...current, [clueId]: rect };
     });
   }, []);
-  // Category fly-by: each round plays its intro once, before the board is
-  // usable. We track which rounds have already shown theirs so the intro never
-  // replays (e.g. on a reconnect / state update).
   const introShownRef = useRef<Set<number>>(new Set());
   const [introRound, setIntroRound] = useState<number | null>(null);
 
@@ -159,7 +150,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   const round2AvailableInitially = !!boardData && boardData.round2.length > 0;
   if (round1DoneInitially && round2AvailableInitially && boardAnimKeyRef.current === 0) {
     boardAnimKeyRef.current = 1;
-    introShownRef.current.add(2); // Skip round 2 category intro as well
+    introShownRef.current.add(2);
   }
 
   const recoveringLocally = localRecovery !== 'none';
@@ -216,9 +207,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     [burnedKey],
   );
 
-  // Round transition: once every Round One (round 1) clue is burned, switch
-  // the board to Round Two! (round 2). Round 2 clue ids live in their
-  // own range, so the two never collide and round 1 stays fully burned.
   const round1Done = useMemo(() => {
     const round1Board = boardData ? toBoardDefinition(boardData, 1) : demoBoard;
     const ids = round1Board.categories.flatMap(c => c.clues.map(cl => cl.id));
@@ -227,7 +215,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   const round2Available = !!boardData && boardData.round2.length > 0;
   const round = round1Done && round2Available ? 2 : 1;
 
-  // Latch the DJ board flash the first time round 2 is reached.
   if (round === 2 && boardAnimKeyRef.current === 0) boardAnimKeyRef.current = 1;
 
   const fullBoard = useMemo(
@@ -283,8 +270,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     if (playerId) dispatch({ type: 'SKIP_CLUE', playerId, clueId });
   }, [dispatch, playerId]);
 
-  // ── Swipe-up to open settings ─────────────────────────────────────────────
-  // Declared before the connecting early return so hook order stays stable.
+  // Declared before the early return below so hook order stays stable.
   const settingsDisabled = !gameState || !playerId || !!gameState.activeClue || gameState.status === 'GAME_OVER';
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
@@ -340,13 +326,8 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     displayedClue?.id === remoteAnimationClueId &&
     displayedClueRect == null;
 
-  // Final Wager spans three statuses — WAGER, ANSWER, and the shared
-  // REVEAL used for judging — but the clue keeps its sentinel id (-1)
-  // through all of them, so the black backdrop keys off the clue, not the
-  // status. The backdrop always stops short of the player bar; whether the
-  // bar actually shows there is ChooseClueScreen's slide (visible for the
-  // wager and judging, slid away during the answer), which reads seamlessly
-  // because the bar's rail matches the backdrop color.
+  // Final Wager spans three statuses but keeps its sentinel clue id (-1), so
+  // the black backdrop keys off the clue, not the status.
   const isFinalClue = displayedClue?.id === -1;
 
   // Everyone's answer goes on the stand at once in Final Wager; normal
@@ -376,8 +357,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     !recoveringLocally &&
     unburnedCurrentRoundClueIds.length > 1;
 
-  // Update the Y-key handler every render so it closes over fresh state.
-  // The floating test button below calls the same action on native builds.
   const skipToLastClue = () => {
     if (!canSkipToLastClue) return;
     unburnedCurrentRoundClueIds.slice(0, -1).forEach(clueId => {
@@ -386,9 +365,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   };
   yKeyHandlerRef.current = skipToLastClue;
 
-  // Names for the fly-by: categories beyond visibleCategories are reserve
-  // categories (marked " *") that will backfill as columns clear.
-  // When visibleCategories >= 6, nothing is hidden so no "*" is needed.
   const introBoard =
     introRound != null
       ? (boardData ? toBoardDefinition(boardData, introRound as RoundNumber) : demoBoard)

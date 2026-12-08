@@ -2,7 +2,6 @@ import { BluetoothNetwork } from 'nearby-network';
 import { LocalSessionProvider, type LocalRole } from './localSessionProvider';
 import { BLUETOOTH_ROOM_MAX, BLUETOOTH_ROOM_MIN } from './roomCodes';
 
-/** Local play over CoreBluetooth (BLE); works with Wi-Fi off. */
 export class BluetoothSessionProvider extends LocalSessionProvider {
   constructor(role: LocalRole) {
     super(role, {

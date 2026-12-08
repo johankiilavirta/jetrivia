@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// In-memory AsyncStorage: the real module is native-only.
 const store = new Map<string, string>();
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -210,7 +209,7 @@ describe('recordMatch / loadMatchHistory', () => {
     }
     expect(list).toHaveLength(200);
     expect(list[0]!.id).toBe('m204');
-    expect(list[199]!.id).toBe('m5'); // m0..m4 dropped off the end
+    expect(list[199]!.id).toBe('m5');
     expect(await loadMatchHistory()).toHaveLength(200);
   });
 
@@ -218,7 +217,6 @@ describe('recordMatch / loadMatchHistory', () => {
     store.set('je-trivia/match-history', 'not json{{{');
     expect(await loadMatchHistory()).toEqual([]);
 
-    // Non-array JSON is rejected too
     store.set('je-trivia/match-history', '{"nope":true}');
     expect(await loadMatchHistory()).toEqual([]);
   });

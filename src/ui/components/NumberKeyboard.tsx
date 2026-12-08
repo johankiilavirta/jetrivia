@@ -14,13 +14,9 @@ interface NumberKeyboardProps {
   onInsert: (char: string) => void;
   onBackspace: () => void;
   onMaxWager?: () => void;
-  /** Returns to the letter deck for a text answer. */
   onLetters?: () => void;
-  /** Final Wager: the keys swap cell navy for the round's charcoal. */
   final?: boolean;
-  /** Use the neutral charcoal keys outside of the blue game board. */
   dark?: boolean;
-  /** Adds a decimal key for settings fields that accept seconds. */
   decimal?: boolean;
 }
 

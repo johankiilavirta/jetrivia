@@ -132,7 +132,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       return;
     }
     if (props.searching) {
-      // The code picks the transport, so name the room by its range.
       const mode = connectionModeForRoomCode(Number(codeRef.current));
       transitionClueText(mode ? `SEARCHING FOR ${ROOM_NAMES[mode]} ROOM` : 'SEARCHING FOR ROOM');
       return;
@@ -288,7 +287,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   onBackRef.current = props.onBack;
 
   const returnToMenu = useCallback((direction: -1 | 1) => {
-    // Hide chevrons immediately so they don't stay lit through the slide-out.
     chevronVisible.setValue(0);
     Animated.timing(pageX, {
       toValue: direction * width,
@@ -421,8 +419,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
 
       {expanded && (
         <>
-          {/* Wrapper zeroed immediately on commit so chevrons vanish before the
-              slide-out animation runs (avoids clamped-opacity flash). */}
           <HorizontalExitChevrons
             pageX={pageX}
             commitDistance={EXIT_COMMIT_DISTANCE}

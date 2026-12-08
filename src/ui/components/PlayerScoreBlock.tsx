@@ -5,21 +5,13 @@ import { colors, radius, type as typeTokens } from '../theme/tokens';
 interface PlayerScoreBlockProps {
   name: string;
   score: number;
-  /** Whether it is this player's turn to pick (renders the blue outline). */
   activeTurn: boolean;
-  /** Whether this player has disconnected. */
   disconnected?: boolean;
-  /** Small recovery marker rendered in the lower-left corner. */
   promoting?: boolean;
-  /** Preformatted current-clue reaction time. */
   reactionTimeLabel?: string | undefined;
-  /** Fade the preloaded reaction time into view. */
   showReactionTime?: boolean;
-  /** Whether to animate score changes. */
   animationsEnabled?: boolean;
-  /** Whether to hide the score and display '?' instead. */
   hideScore?: boolean;
-  /** Final Wager: swap the cell navy for the round's charcoal. */
   finalWager?: boolean;
 }
 
@@ -33,10 +25,9 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
   const [animDiff, setAnimDiff] = useState<number | null>(null);
   const [displayedReactionTime, setDisplayedReactionTime] = useState(reactionTimeLabel ?? '');
   
-  // Animation drivers
-  const animVal = useRef(new Animated.Value(0)).current;        // diff tag continuous timeline (0 -> 1)
-  const scoreScaleVal = useRef(new Animated.Value(1)).current;  // main score text scale pulse
-  const borderFlashVal = useRef(new Animated.Value(0)).current; // block border glow overlay
+  const animVal = useRef(new Animated.Value(0)).current;
+  const scoreScaleVal = useRef(new Animated.Value(1)).current;
+  const borderFlashVal = useRef(new Animated.Value(0)).current;
   const reactionOpacity = useRef(new Animated.Value(0)).current;
   const reactionVisibleRef = useRef(false);
   
@@ -51,8 +42,6 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
       reactionOpacity.setValue(0);
       const frame = requestAnimationFrame(() => {
         Animated.timing(reactionOpacity, {
-          // Soft tonal highlight inside the navy block so timing reads cleanly
-          // without competing with the player name or score.
           toValue: 0.42,
           duration: 180,
           easing: Easing.out(Easing.ease),
@@ -87,15 +76,13 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
       const diff = score - prevScore;
       setAnimDiff(diff);
       
-      // Reset drivers
       animVal.setValue(0);
       scoreScaleVal.setValue(1);
       borderFlashVal.setValue(0);
 
-      // 1. Tag continuous float-up and fade-out timeline
       Animated.timing(animVal, {
         toValue: 1,
-        duration: 1000, // 1.0s continuous motion
+        duration: 1000,
         easing: Easing.linear,
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -104,7 +91,6 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
         }
       });
 
-      // 2. Block colored flash overlay
       Animated.timing(borderFlashVal, {
         toValue: 1,
         duration: 600,
@@ -112,7 +98,6 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
         useNativeDriver: true,
       }).start();
 
-      // 3. Delayed score value change + text scale pulse
       const timer = setTimeout(() => {
         setDisplayedScore(score);
         
@@ -137,7 +122,7 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
   }, [score, animVal, scoreScaleVal, borderFlashVal, animationsEnabled]);
 
   const diffOpacity = animVal.interpolate({
-    inputRange: [0, 0.1, 0.82, 1], // stays fully visible longer, then fades out faster (over 18% of timeline)
+    inputRange: [0, 0.1, 0.82, 1],
     outputRange: [0, 1, 1, 0],
     extrapolate: 'clamp',
   });
@@ -150,12 +135,12 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
 
   const diffTranslateY = animVal.interpolate({
     inputRange: [0, 0.12, 0.82, 1],
-    outputRange: [8, 0, -8, -18], // reduced final drift height (from -26 to -18)
+    outputRange: [8, 0, -8, -18],
   });
 
   const diffTranslateX = animVal.interpolate({
     inputRange: [0, 0.12, 0.82, 1],
-    outputRange: [-4, 0, 2.2, 5], // reduced final horizontal offset (from 6 to 5)
+    outputRange: [-4, 0, 2.2, 5],
   });
 
   const diffRotate = animVal.interpolate({
@@ -170,7 +155,6 @@ export function PlayerScoreBlock({ name, score, activeTurn, disconnected, promot
 
   return (
     <View style={[styles.block, finalWager && styles.blockFinal, activeTurn && styles.blockActive, disconnected && styles.blockDisconnected]}>
-      {/* Background colored flash overlay */}
       {animDiff !== null && (
         <Animated.View
           style={[
@@ -249,7 +233,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    overflow: 'visible', // allows the floating tag to pop out of bounds
+    overflow: 'visible',
   },
   flashOverlay: {
     ...StyleSheet.absoluteFill,

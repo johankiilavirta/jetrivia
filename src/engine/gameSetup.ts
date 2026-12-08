@@ -1,12 +1,9 @@
 import { normalizeForResume } from './reducer.js';
 import type { GameState } from './types.js';
 
-/** Clue count of the 6×5 fallback demo board. */
 export const TOTAL_CLUES_DEMO = 30;
 
-// Structural shapes shared by the relay's FullGameData and the app's
-// GameData — game setup only cares about clue counts and the final clue,
-// so both fit without either side importing the other's types.
+// Structural, so both the relay's and the app's game types fit without importing each other.
 
 export interface SetupCategoryData {
   name: string;
@@ -25,16 +22,12 @@ export function countClues(cats: SetupCategoryData[]): number {
   return cats.reduce((n, c) => n + c.clues.length, 0);
 }
 
-/** Match the board's column-major clue ids (five rows per category). */
 export function roundOneClueIds(cats: SetupCategoryData[]): number[] {
   return cats.flatMap((category, column) =>
     category.clues.map((_clue, row) => column * 5 + row),
   );
 }
 
-/** Validate an untrusted saved state for resuming: a shape check, then
- *  normalization (abandon any in-flight clue, back to the board).
- *  Returns null when the payload isn't a usable GameState. */
 export function validateResumeState(state: unknown): GameState | null {
   if (!state || typeof state !== 'object') return null;
   const candidate = state as GameState;
@@ -42,9 +35,6 @@ export function validateResumeState(state: unknown): GameState | null {
   return normalizeForResume(candidate);
 }
 
-/** Map game data (or its absence → demo board) and an optional resume
- *  state to the ServerOptions that start the game. Both rounds count
- *  toward totalClues so play spans Round One + Round Two!. */
 export function buildServerOptions(
   gameData: SetupGameData | null,
   resumeState: GameState | null,

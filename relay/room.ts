@@ -2,8 +2,6 @@ import type { WebSocket } from 'ws';
 import type { GameServer } from '../src/engine/server.js';
 import type { Transport } from '../src/engine/transport.js';
 
-// --- Room types ---
-
 export interface RoomPlayer {
   peerId: string;
   name: string;
@@ -16,15 +14,10 @@ export interface Room {
   players: RoomPlayer[];
   phase: 'lobby' | 'playing';
   serverTransport?: RoomServerTransport;
-  /** Running game server, stopped when the room dissolves. */
   gameServer?: GameServer;
-  /** Board sent at game start, kept so mid-game rejoiners get it too. */
   gameData?: object | null;
-  /** Pending dissolve timer while a playing room sits empty (grace period). */
   emptyTimer?: NodeJS.Timeout | null;
 }
-
-// --- In-process server transport (no loopback WS) ---
 
 export class RoomServerTransport implements Transport {
   private connectCbs: ((peerId: string, playerName?: string) => void)[] = [];
@@ -37,17 +30,14 @@ export class RoomServerTransport implements Transport {
   discover(): void {}
   stop(): void {}
 
-  /** Called by relay when a game-phase message arrives from a client. */
   deliverMessage(peerId: string, payload: string): void {
     this.messageCbs.forEach(cb => cb(peerId, payload));
   }
 
-  /** Called by relay when a peer connects (game already started). */
   notifyConnect(peerId: string, playerName?: string): void {
     this.connectCbs.forEach(cb => cb(peerId, playerName));
   }
 
-  /** Called by relay when a peer disconnects during game phase. */
   notifyDisconnect(peerId: string): void {
     this.disconnectCbs.forEach(cb => cb(peerId));
   }

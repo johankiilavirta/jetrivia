@@ -62,7 +62,6 @@ describe('handleClueKeyDown', () => {
     const onLockAnswer = vi.fn();
     const setDismissed = vi.fn();
 
-    // Typing uppercases allowed characters and ignores unsupported symbols.
     handleClueKeyDown(
       makeKey('a'),
       makeState({ showKeyboard: true, keyboardVisible: true, answer: 'H', onAnswerChange }),
@@ -75,7 +74,6 @@ describe('handleClueKeyDown', () => {
     );
     expect(onAnswerChange).toHaveBeenCalledWith('H');
 
-    // ArrowDown with text locks; ArrowDown while empty dismisses.
     handleClueKeyDown(
       makeKey('ArrowDown'),
       makeState({ showKeyboard: true, keyboardVisible: true, answer: 'PARIS', onAnswerChange, onLockAnswer, setDismissed }),
@@ -89,7 +87,6 @@ describe('handleClueKeyDown', () => {
     );
     expect(setDismissed).toHaveBeenCalledWith(true);
 
-    // ArrowUp re-summons a dismissed keyboard.
     handleClueKeyDown(
       makeKey('ArrowUp'),
       makeState({ showKeyboard: true, dismissed: true, onAnswerChange, setDismissed }),

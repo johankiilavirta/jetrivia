@@ -1,8 +1,3 @@
-/**
- * Pure, storage-free helpers for canonical match-history keys and winners.
- * Shared by `matchHistory.ts` (AsyncStorage) and `sessionController.ts` (Node-testable).
- */
-
 export function normalizePlayerName(name: string): string {
   return name.trim().toLowerCase();
 }

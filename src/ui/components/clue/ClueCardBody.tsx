@@ -44,11 +44,6 @@ export interface ClueCardBodyProps {
   onClueTextLayout: ((rect: CellRect) => void) | undefined;
 }
 
-/**
- * Renders the clue card interior: category/value header, hidden measurement
- * passes for auto-fitting clue text, presenter split banner, clue copy, and
- * animated gold answer reveal.
- */
 export function ClueCardBody({
   clue,
   isFinalRound,
@@ -248,7 +243,6 @@ export function ClueCardBody({
             {displayedClueText}
           </Text>
 
-          {/* The reveal: correct answer in gold under the clue text. */}
           {reveal && (
             <Animated.View
               style={[
@@ -352,8 +346,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: colors.categoryText,
     textAlign: 'center',
-    // Cap the measure on wide screens — a wall-to-wall single line reads
-    // worse than a centered two-liner.
     maxWidth: 880,
     textShadowColor: shadow.valueText.textShadowColor,
     textShadowOffset: shadow.valueText.textShadowOffset,

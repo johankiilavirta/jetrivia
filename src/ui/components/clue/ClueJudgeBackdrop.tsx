@@ -6,7 +6,6 @@ import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 const SWIPE_THRESHOLD = 110;
 /** Horizontal velocity (px/ms) that commits even below SWIPE_THRESHOLD. */
 const SWIPE_VELOCITY = 0.5;
-/** How long the CORRECT/WRONG verdict color holds before committing. */
 const VERDICT_HOLD_MS = 500;
 
 export interface ClueJudgeGestureOptions {
@@ -22,11 +21,6 @@ export interface ClueJudgeGesture {
   incorrectOpacity: Animated.AnimatedInterpolation<number>;
 }
 
-/**
- * Owns horizontal swipe-to-judge on the clue card: dragging right reveals
- * CORRECT (green), dragging left reveals WRONG (red), and committing holds
- * the verdict color for `VERDICT_HOLD_MS` before invoking `onJudge`.
- */
 export function useClueJudgeGesture({
   enabled,
   onJudge,
@@ -103,7 +97,6 @@ export function useClueJudgeGesture({
   };
 }
 
-/** Verdict background layers revealed behind the clue card during a judge swipe. */
 export function ClueJudgeBackdrop({
   correctOpacity,
   incorrectOpacity,

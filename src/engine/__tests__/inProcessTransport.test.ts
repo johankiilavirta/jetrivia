@@ -15,9 +15,9 @@ describe('InProcessTransport', () => {
     host.onMessage((from, msg) => hostReceived.push([from, msg]));
     guest.onMessage((from, msg) => guestReceived.push([from, msg]));
 
-    InProcessTransport.link(server, server); // ignored
+    InProcessTransport.link(server, server);
     InProcessTransport.link(server, host);
-    InProcessTransport.link(server, host); // idempotent
+    InProcessTransport.link(server, host);
     InProcessTransport.link(server, guest);
 
     expect(serverConnections).toEqual([
@@ -53,13 +53,12 @@ describe('InProcessTransport', () => {
     InProcessTransport.link(server, guest);
 
     server.stop();
-    server.stop(); // idempotent
+    server.stop();
 
     expect(serverDisconnects).toEqual(['host-1', 'guest-1']);
     expect(hostDisconnects).toEqual(['server']);
     expect(guestDisconnects).toEqual(['server']);
 
-    // Messages after unlink are silently dropped.
     const afterStop: string[] = [];
     host.onMessage((_from, msg) => afterStop.push(msg));
     server.broadcast('ghost');

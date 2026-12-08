@@ -122,7 +122,6 @@ describe('relay server', () => {
       m => m.type === 'lobby-update' && Array.isArray(m.players) && m.players.length === 2,
     );
 
-    // Host kicks guest from lobby; guest receives LOBBY_KICK and is removed.
     host.send({
       type: 'send',
       to: guest.peerId,
@@ -131,7 +130,6 @@ describe('relay server', () => {
     const kickMsg = await guest.waitFor(m => m.type === 'message');
     expect(JSON.parse(String(kickMsg.payload))).toEqual({ type: 'LOBBY_KICK' });
 
-    // Guest rejoins and host starts Game 0 (starter game).
     const guest2 = await connectClient(relay.port);
     openClients.push(guest2);
     guest2.send({ type: 'join-room', roomCode, playerName: 'Bob' });
@@ -146,13 +144,11 @@ describe('relay server', () => {
     expect(guestStarted.serverPeerId).toBe('server');
     expect(hostStarted.board).toBeTruthy();
 
-    // Both clients receive initial STATE_UPDATE from the in-process GameServer.
     const hostStateMsg = await host.waitFor(
       m => m.type === 'message' && String(m.payload).includes('"STATE_UPDATE"'),
     );
     expect(hostStateMsg.from).toBe('server');
 
-    // Both drop simultaneously: room survives during grace period, then dissolves cleanly.
     await Promise.all([host.close(), guest2.close()]);
     expect(relay.roomCount()).toBe(1);
 

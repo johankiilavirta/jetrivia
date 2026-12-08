@@ -38,13 +38,10 @@ const game = arg('game', '1');
 
 const env = {
   ...process.env,
-  // Relay: allow a 1-player (solo) start.
   RELAY_ALLOW_SOLO: '1',
-  // App: auto-create/join this room and auto-start once `players` are in.
   EXPO_PUBLIC_ROOM: room,
   EXPO_PUBLIC_PLAYERS: players,
   EXPO_PUBLIC_GAME: game,
-  // Dynamically set packager hostname and relay host to current LAN IP
   REACT_NATIVE_PACKAGER_HOSTNAME: localIp,
   EXPO_PUBLIC_RELAY_HOST: localIp,
 };
@@ -53,7 +50,6 @@ console.log(`\n  Solo dev: room ${room}, ${players} player(s), game #${game}\n`)
 
 const children: ChildProcess[] = [];
 function run(cmd: string, args: string[]): ChildProcess {
-  // shell: true so `npx` resolves on Windows.
   const child = spawn(cmd, args, { env, stdio: 'inherit', shell: true });
   children.push(child);
   return child;

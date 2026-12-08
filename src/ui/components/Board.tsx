@@ -19,13 +19,7 @@ interface BoardProps {
    * board-intro flash sequence. 0 (default) = no animation.
    */
   boardAnimKey?: number | undefined;
-  /**
-   * Fires once the measurement-driven font sizing has settled (value font
-   * size and category fits computed) — the board is fully formed and safe
-   * to reveal.
-   */
   onReady?: (() => void) | undefined;
-  /** Optional cap for category text; useful for short labels like dates. */
   categoryMaxFontSize?: number | undefined;
 }
 
@@ -149,7 +143,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       }
     }
     return delays;
-  // colCount included: if it changes (board swap), recompute delays for new size.
   }, [boardAnimKey, colCount]);
 
   let valueFontSize: number | undefined;
@@ -182,7 +175,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       return names.map(() => ({ fontSize: categoryMaxFontSize, text: '' }));
     }
 
-    // --- Web path: canvas measurement with balanced line breaks ---
     const webFits = nonEmptyNames.map(n =>
       computeFit(n, innerW, innerH, typeTokens.board, '400', 0.85, 1.28, 3, 8, categoryMaxFontSize),
     );
@@ -193,13 +185,11 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       );
     }
 
-    // --- Native fallback: derive sizing and line breaks from word probes ---
     const allWords = categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean));
     if (spaceProbe == null || !allWords.every(word => wordProbes[word] != null)) return null;
 
     const WIDTH_FILL = 0.92;
     const HEIGHT_FILL = 0.88;
-    // scaleX is applied after layout; wrapping still has to fit the real cell.
     const widthBudget = innerW;
 
     const nativeFit = (name: string, maxFont: number) => {

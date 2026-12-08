@@ -1,9 +1,3 @@
-/**
- * Shared connection, reconnect, and failover timing constants.
- * Pure data module with no Expo or React Native dependencies so both
- * `appConfig.ts` and `sessionController.ts` stay in lockstep.
- */
-
 export const CONNECTION_TIMEOUT_MS = 7000;
 
 /** Local (Bluetooth/nearby) join attempts fail fast: discovery + connect
@@ -12,16 +6,10 @@ export const CONNECTION_TIMEOUT_MS = 7000;
 export const LOCAL_CONNECTION_TIMEOUT_MS = 3000;
 export const RECONNECT_RETRY_MS = 3000;
 
-/** How long a guest that lost its host retries reconnecting before
- *  promoting itself to host from the local snapshot. 0 = promote as soon
- *  as the heartbeat watchdog declares the host dead — safe because the
- *  promotion is a reversible CANDIDATE lease, not a committed takeover:
- *  the survivor re-hosts under the dead host's exact authority triple and
- *  only commits (epoch bump + fresh leaderId) once the provider's ~3s
- *  lease expires or a guest joins it. If the original committed host
- *  reappears within the lease, committed-beats-candidate demotes the
- *  stand-in and the original roles restore; anything the candidate did
- *  during the blip is discarded on resync. */
+/** How long a guest that lost its host keeps trying to rejoin before re-hosting
+ *  from its snapshot. 0 is safe because the new host is a reversible candidate
+ *  under the dead host's authority: it yields if the original host reappears
+ *  within the ~3s lease (see localSessionProvider.ts). */
 export const LOCAL_FAILOVER_PROMOTE_MS = 0;
 
 /** A superseded host demoting itself joins the NEWER host, whose
@@ -41,7 +29,6 @@ export const DEMOTION_PROMOTE_GRACE_MS = 6000;
  *  only a room that truly can't be found is worth resurrecting. */
 export const RETURNING_GUEST_PROMOTE_MS = 8000;
 
-/** Timing knobs `SessionController` accepts; tests shorten them. */
 export interface SessionTimings {
   connectionTimeoutMs: number;
   localConnectionTimeoutMs: number;

@@ -3,9 +3,7 @@ import type { GameState } from './types.js';
 import { reducer } from './reducer.js';
 
 export interface GameClient {
-  /** Current game state (null until first state update from server) */
   state: GameState | null;
-  /** This client's player ID (null until assigned by server) */
   playerId: string | null;
   /** Local monotonic time when this device observed BUZZ_OPEN for the active clue. */
   buzzWindowReceivedAt: number | null;

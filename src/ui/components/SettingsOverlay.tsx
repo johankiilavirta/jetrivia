@@ -1,10 +1,3 @@
-/**
- * Full-screen settings overlay shared by the main menu, lobby, and in-game
- * settings. A dark gradient grows from the bottom, then the content fades
- * in; closing reverses both. Swiping left, right, or down dismisses it, with
- * a chevron that follows the drag.
- */
-
 import {
   forwardRef,
   useCallback,
@@ -36,9 +29,7 @@ export interface SettingsOverlayHandle {
 }
 
 interface SettingsOverlayProps {
-  /** Runs once the close animation has finished. */
   onClosed: () => void;
-  /** Runs as closing starts, e.g. to drop a keyboard sheet. */
   onCloseStart?: (() => void) | undefined;
   /** Return false while a downward swipe should not dismiss, such as when
    *  nested scroll content is not at its top edge. */
@@ -47,7 +38,6 @@ interface SettingsOverlayProps {
    *  the whole drag. For content with its own swipe controls, so a nested
    *  ScrollView cannot take the gesture back mid-drag. */
   claimSwipes?: boolean | undefined;
-  /** The settings content; it fades in and can be swiped away. */
   children: ReactNode;
   /** Rendered after the swipeable layer and outside its gestures, e.g. a
    *  keyboard sheet whose own downward swipes must not dismiss settings. */
@@ -66,8 +56,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const axisRef = useRef<Axis | null>(null);
     const closingRef = useRef(false);
 
-    // Callers pass fresh callbacks each render; read the latest through refs
-    // so the gesture handler and close() stay stable.
     const onClosedRef = useRef(onClosed);
     onClosedRef.current = onClosed;
     const onCloseStartRef = useRef(onCloseStart);
@@ -75,7 +63,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const canSwipeDownRef = useRef(canSwipeDown);
     canSwipeDownRef.current = canSwipeDown;
 
-    // ── Open on mount: gradient grows, then content fades in ───────────────
     useEffect(() => {
       const frame = requestAnimationFrame(() => {
         Animated.timing(gradientH, {
@@ -98,7 +85,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // ── Close: content fades out, then the gradient shrinks ────────────────
     const close = useCallback(() => {
       if (closingRef.current) return;
       closingRef.current = true;
@@ -124,7 +110,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
 
     useImperativeHandle(ref, () => ({ close }), [close]);
 
-    // ── Swipe to dismiss ────────────────────────────────────────────────────
     const panResponder = useMemo(() => {
       const wantsGesture = (_e: unknown, g: PanResponderGestureState) => {
         const isDown =
@@ -182,32 +167,25 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
 
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        {/* Phase 1: dark gradient grows upward from the very bottom */}
         <Animated.View pointerEvents="none" style={[styles.gradientWrap, { height: gradientH }]}>
-          {/* Soft fade at the leading (top) edge */}
           <LinearGradient
             colors={[colors.backgroundTransparent, colors.background]}
             style={styles.gradientEdge}
             pointerEvents="none"
           />
-          {/* Solid fill behind the fade so the screen is fully covered */}
           <View style={styles.gradientSolid} />
         </Animated.View>
 
-        {/* Phase 2: content fades in once the gradient covers the screen */}
         <Animated.View
           style={[StyleSheet.absoluteFill, { opacity: contentOpacity }]}
           {...panResponder.panHandlers}
         >
-          {/* Drag left → ">" on the right */}
           <Animated.View pointerEvents="none" style={[styles.chevIcon, styles.chevIconRight, { opacity: chevrons.leftOpacity, transform: [{ translateX: chevrons.leftTransX }] }]}>
             <Chevron />
           </Animated.View>
-          {/* Drag right → "<" on the left */}
           <Animated.View pointerEvents="none" style={[styles.chevIcon, styles.chevIconLeft, { opacity: chevrons.rightOpacity, transform: [{ translateX: chevrons.rightTransX }] }]}>
             <Chevron style={styles.chevFlipped} />
           </Animated.View>
-          {/* Drag down → "v" at the top */}
           <Animated.View pointerEvents="none" style={[styles.chevIconTop, { opacity: chevrons.downOpacity, transform: [{ translateY: chevrons.downTransY }] }]}>
             <Chevron style={styles.chevDown} />
           </Animated.View>

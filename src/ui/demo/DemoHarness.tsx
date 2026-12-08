@@ -13,24 +13,12 @@ import { JudgementTray } from '../components/JudgementTray';
 import { ExpandingClueOverlay } from '../components/ExpandingClueOverlay';
 import type { CellRect } from '../components/BoardCell';
 
-// Demo loop driven by the real reducer with real JE Trivia pacing: tapping a
-// cell dispatches SELECT_CLUE; the clue is "read" for 5s (buzzing locked),
-// then the buzz window opens for 5s — tap the card to BUZZ. Buzzing summons
-// the keyboard and starts your personal 10s typing timer; swipe the keyboard
-// down to lock your answer in early (or the timer locks it for you). Once
-// everyone who buzzed is locked and the window is closed, the correct answer
-// is revealed — swipe right/left to judge the answer on the stand. If nobody
-// buzzes, the clue lingers for 5s before burning. The harness runs the same
-// timers GameServer does (the demo has no server); a 100ms tick keeps the
-// countdowns honest.
 const PHASE_TIMERS: Partial<Record<GameStatus, { ms: number; action: Action }>> = {
   CLUE_READING: { ms: 5000, action: { type: 'BUZZER_OPEN' } },
   BUZZ_OPEN: { ms: 20000, action: { type: 'TIMEOUT' } },
   CLUE_EXPIRED: { ms: 5000, action: { type: 'DISMISS_CLUE' } },
 };
 
-/** Final Wager gives each player a fresh 30-second window for both the
- *  wager and answer phases (mirrors NetworkedGame). */
 const FINAL_ANSWER_MS = 30000;
 
 function initialStateFor(screen: string | undefined): GameState {
@@ -62,8 +50,6 @@ function initialStateFor(screen: string | undefined): GameState {
         status: 'REVEAL',
         clueSelectPlayerId: LOCAL_PLAYER_ID,
         activeClue: { ...clue, failedPlayerIds: [] },
-        // Both players buzzed, so judging the first answer wrong hands the
-        // stand (and the bottom highlight) to the second buzzer.
         buzzes: [
           { playerId: LOCAL_PLAYER_ID, answer: 'MEZCAL', locked: true, reactionMs: 108 },
           { playerId: 'opponent', answer: 'TEQUILA', locked: true, reactionMs: 194 },
@@ -96,16 +82,12 @@ function initialStateFor(screen: string | undefined): GameState {
 export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) {
   const [state, setState] = useState<GameState>(() => initialStateFor(initialScreen));
   const selectedCellRef = useRef<{ clueId: number; rect: CellRect } | null>(null);
-  // Deadlines (epoch ms) for the current phase window and the local player's
-  // shared answer window — they drive the activation lights' drain.
   const [_phaseDeadline, setPhaseDeadline] = useState<number | null>(null);
-  // Persists through BUZZ_OPEN → ANSWERING so post-buzz lights share the deadline.
   const buzzWindowDeadlineRef = useRef<number | null>(null);
   const dispatch = (action: Action) => setState(s => reducer(s, action));
 
   const localBuzz = getBuzz(state, LOCAL_PLAYER_ID);
   const localPassed = (state.passedPlayerIds ?? []).includes(LOCAL_PLAYER_ID);
-  // Buzzed and still typing — the keyboard is up until the shared deadline.
   const typing =
     !!localBuzz &&
     !localBuzz.locked &&
@@ -146,8 +128,6 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
     return () => clearTimeout(fire);
   }, [state.status]);
 
-  // Lock the answer when the buzz window expires — buzzing never resets it.
-  // Swipe-down locks earlier and tears this down via the cleanup.
   useEffect(() => {
     if (!typing) return;
     const remaining = Math.max(50, (buzzWindowDeadlineRef.current ?? 0) - Date.now());
@@ -158,7 +138,6 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
     return () => clearTimeout(fire);
   }, [typing]);
 
-  // Single-device demo: whoever's answer is on the stand gets judged.
   const onStand = judgedPlayerId(state);
 
   return (
@@ -181,8 +160,6 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
         }}
       />
 
-      {/* activeClue is non-null for exactly the on-clue phases:
-          CLUE_READING, BUZZ_OPEN, ANSWERING, REVEAL and CLUE_EXPIRED. */}
       {state.activeClue && (
         <ExpandingClueOverlay
           key={state.activeClue.id}

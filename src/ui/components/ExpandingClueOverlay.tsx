@@ -2,14 +2,12 @@ import { useLayoutEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 import type { CellRect } from './BoardCell';
 
-/** Expand duration, board cell → full screen. */
 const EXPAND_MS = 250;
 
 interface ExpandingClueOverlayProps {
   /** The tapped grid cell's rect in window coords — the card grows from here.
    *  Null (e.g. reconnecting into an active clue) means no animation. */
   fromRect: CellRect | null;
-  /** When false, the overlay just fills the screen instantly. */
   animate: boolean;
   /** How much space the child's layout keeps clear at the bottom (the
    *  player bar). The overlay itself fills the whole screen — so bottom
@@ -17,7 +15,6 @@ interface ExpandingClueOverlayProps {
    *  and this is only used to aim the grow animation at the card's
    *  visual center. */
   bottomInset?: number | undefined;
-  /** Called once the card is full-size and safe for heavier child layout. */
   onExpanded?: (() => void) | undefined;
   children: React.ReactNode;
 }
@@ -26,16 +23,8 @@ interface ExpandingClueOverlayProps {
  *  1 - 2 * CARD_H_PAD (the card's 5% side margins in ClueScreen). */
 const CARD_WIDTH_FRACTION = 0.9;
 
-/**
- * Full-screen overlay for the active clue. When `animate` and a `fromRect` are
- * given, the overlay starts scaled + translated to sit exactly over the tapped
- * board cell, then grows to fill the screen — so the clue card looks like it
- * expands straight out of the grid. We calculate the math synchronously based
- * on the window dimensions to prevent asynchronous layout measurement failures
- * or flash frames.
- *
- * Mount this keyed by clue id so each pick replays the grow.
- */
+/** Full-screen clue overlay that grows out of the tapped board cell. Mount it
+ *  keyed by clue id so each pick replays the grow. */
 export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExpanded, children }: ExpandingClueOverlayProps) {
   const { width: ow, height: oh } = useWindowDimensions();
   // Decide at mount. A reconnect may finish measuring its board after the
@@ -59,7 +48,6 @@ export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExp
       animation = Animated.timing(progress, {
         toValue: 1,
         duration: EXPAND_MS,
-        // Linear: the box grows at a constant rate, matching the broadcast.
         easing: Easing.linear,
         useNativeDriver: true,
       });
@@ -73,8 +61,6 @@ export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExp
     };
   }, [willAnimate, progress]);
 
-  // Calculate start parameters synchronously.
-  // We calculate the start scale `k` so the inner blue card matches the cell width exactly.
   const cardWidth = ow * CARD_WIDTH_FRACTION;
   const start = initialFromRect
     ? {

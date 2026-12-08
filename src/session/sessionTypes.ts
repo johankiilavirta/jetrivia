@@ -1,8 +1,3 @@
-/**
- * Public types of the session layer: what `SessionController` takes, what
- * it publishes as state, and the events it emits.
- */
-
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
 import type { MatchResult } from './matchHistory';

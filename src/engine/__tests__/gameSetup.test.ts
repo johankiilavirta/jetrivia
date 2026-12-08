@@ -78,8 +78,8 @@ describe('validateResumeState', () => {
     expect(validateResumeState(null)).toBeNull();
     expect(validateResumeState('not a state')).toBeNull();
     expect(validateResumeState({})).toBeNull();
-    expect(validateResumeState({ players: { alice: {} } })).toBeNull(); // no burnedClueIds
-    expect(validateResumeState({ burnedClueIds: [] })).toBeNull(); // no players
+    expect(validateResumeState({ players: { alice: {} } })).toBeNull();
+    expect(validateResumeState({ burnedClueIds: [] })).toBeNull();
   });
 
   it('normalizes an in-flight clue back to the board', () => {

@@ -24,7 +24,6 @@ export function relayUrls(host: string, port: string): { ws: string; http: strin
     };
   }
 
-  // Bare hostname: pick schemes to match how the page itself is served.
   const secure = typeof window !== 'undefined'
     && window.location?.protocol === 'https:';
   const suffix = port.trim() ? `:${port.trim()}` : '';

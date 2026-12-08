@@ -2,13 +2,6 @@ import * as Haptics from 'expo-haptics';
 import { Platform, Vibration } from 'react-native';
 import { BuzzHaptics } from 'nearby-network';
 
-/**
- * Produce a deliberately noticeable "buzzers are open" cue.
- *
- * iOS maps notification feedback directly to its Taptic Engine. The generic
- * React Native Vibration API is kept as a fallback for platforms where the
- * native haptics call is unavailable.
- */
 export async function triggerBuzzFeedback(): Promise<void> {
   try {
     if (Platform.OS === 'ios') {

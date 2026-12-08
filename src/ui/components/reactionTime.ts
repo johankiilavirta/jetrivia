@@ -1,4 +1,3 @@
-/** Compact score-card timing: milliseconds below one second, then tenths. */
 export function formatReactionTime(reactionMs: number, earlyBuzz = false): string {
   const roundedMs = Math.max(0, Math.round(reactionMs));
   const value = roundedMs < 1000

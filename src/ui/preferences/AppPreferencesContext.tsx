@@ -52,7 +52,6 @@ export interface AppPreferences {
 export const AppPreferencesContext = createContext<AppPreferences | null>(null);
 
 export interface UseAppPreferencesOptions {
-  /** Called after a new question library is successfully imported. */
   onQuestionLibraryImported?: () => void;
 }
 
@@ -117,7 +116,6 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
     });
   }, []);
 
-  // Hydrate persisted player preferences and question library on launch.
   useEffect(() => {
     if (!PERSISTENCE_ENABLED || UI_LAB) return;
     let stale = false;

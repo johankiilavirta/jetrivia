@@ -7,11 +7,6 @@ import type {
   StartGameOptions,
 } from '../sessionProvider';
 
-/**
- * Shared in-memory `SessionProvider` double for unit tests in `src/session/__tests__/`.
- * Records outgoing calls (`createdRooms`, `joinedRooms`, `startedGames`, `sentMessages`)
- * and exposes `emit*` helpers to drive inbound control/game/disconnect events.
- */
 export class FakeSessionProvider implements SessionProvider {
   readonly mode: SessionMode;
   readonly role: 'host' | 'guest';
@@ -115,7 +110,6 @@ export class FakeSessionProvider implements SessionProvider {
     this.errorHandlers.push(cb);
   }
 
-  // ── Test helpers ──
   emitControl(msg: SessionControlMessage): void {
     for (const h of this.controlHandlers) h(msg);
   }

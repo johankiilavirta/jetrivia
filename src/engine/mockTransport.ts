@@ -12,7 +12,6 @@ export class MockTransport implements Transport {
   discover(): void {}
   stop(): void {}
 
-  /** Wire two MockTransports together — simulates peer discovery + connection */
   static link(a: MockTransport, b: MockTransport): void {
     a.peers.set(b.id, b);
     b.peers.set(a.id, a);
@@ -27,7 +26,6 @@ export class MockTransport implements Transport {
     b.disconnectCbs.forEach(cb => cb(a.id));
   }
 
-  // Silently drops message if peer is not linked, simulating network loss
   send(peerId: string, message: string): void {
     const peer = this.peers.get(peerId);
     if (peer) {

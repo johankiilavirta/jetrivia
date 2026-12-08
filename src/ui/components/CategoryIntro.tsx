@@ -10,27 +10,18 @@ import {
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 import { sanitizeText } from '../../engine/sanitizeText';
 
-/** How long each category card sits on screen before pushing to the next. */
 const HOLD_MS = 966;
-/** Duration of the horizontal push between two cards. */
 const SLIDE_MS = 254;
 interface CategoryIntroProps {
   /** Category names in board order. The 6th (backfilled) category should
    *  already carry its trailing " *". */
   categories: string[];
-  /** Called once the last card has been held — reveal the board. */
   onDone: () => void;
-  /** Card index whose hold/exit and all later ones use `paceMultiplier`. */
   acceleratedFromIndex?: number | undefined;
-  /** Duration multiplier for accelerated cards (0.7 = 30% quicker). */
   paceMultiplier?: number | undefined;
-  /** Duration multiplier for the final card's hold. */
   finalHoldMultiplier?: number | undefined;
-  /** Optional sentence fragment that fades in above the final card. */
   finalCardPrelude?: string | undefined;
-  /** Delay before the final prelude appears, measured in normal card holds. */
   finalPreludeDelayMultiplier?: number | undefined;
-  /** Hold the completed final card indefinitely until the player taps it. */
   waitForTapAfterFinal?: boolean | undefined;
 }
 
@@ -80,14 +71,8 @@ function fitIntroFont(text: string, width: number, height: number): number {
   return MIN_INTRO_FONT;
 }
 
-/**
- * Round-intro fly-by: the category title cards scroll past horizontally, one
- * at a time, like the show reading out the categories. The cards sit edge to
- * edge on a single strip and we translate the strip left by one screen width
- * per step (a constant-speed "push"). After the last card it fades out to
- * reveal the board behind. Tap anywhere to drop the intro instantly. Mount
- * this keyed by round so each round replays its own intro.
- */
+/** Round intro: the category cards push past one at a time, then fade out to
+ *  reveal the board. Tap to skip. Mount keyed by round so each round replays it. */
 export function CategoryIntro({
   categories,
   onDone,
@@ -159,8 +144,6 @@ export function CategoryIntro({
         useNativeDriver: true,
       })
     ];
-    // Hold on each card, then push to the next; on the last card, hold and
-    // then fade the whole overlay out to reveal the board already behind it.
     for (let i = 0; i < n; i++) {
       const accelerated = acceleratedFromIndex != null && i >= acceleratedFromIndex;
       const holdMs = i === n - 1
@@ -197,8 +180,6 @@ export function CategoryIntro({
         );
       }
     }
-    // Normal intros leave automatically. When waitForTapAfterFinal is set,
-    // the final card stays fully visible until an intentional tap.
     if (!waitForTapAfterFinal) {
       steps.push(
         Animated.timing(containerOpacity, {
@@ -234,8 +215,6 @@ export function CategoryIntro({
     });
   }, [containerOpacity, finish, waitForTapAfterFinal]);
 
-  // Dark frame around the blue card, matching the broadcast proportions:
-  // ~7% of width on the sides, ~12% of height top and bottom.
   const pad = { paddingHorizontal: w * 0.07, paddingVertical: h * 0.12 };
 
   return (
@@ -338,9 +317,6 @@ const styles = StyleSheet.create({
     zIndex: 2,
     backgroundColor: colors.bg,
   },
-  // Each slot is a full screen-width column on the dark background; the blue
-  // card is inset within it, so the dark frame shows on all sides and the gap
-  // between two cards' frames reads as a dark sliver during the push.
   slot: {
     height: '100%',
     backgroundColor: colors.bg,
