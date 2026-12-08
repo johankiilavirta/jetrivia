@@ -6,7 +6,7 @@ export interface NearbyPeer {
   roomCode: number;
 }
 
-export interface NearbyNetworkEvents extends Record<string, (...args: any[]) => void> {
+export type NearbyNetworkEvents = {
   onPeerFound: (peer: NearbyPeer) => void;
   onPeerLost: (event: { peerId: string }) => void;
   onPeerConnected: (event: { peerId: string }) => void;
@@ -14,7 +14,7 @@ export interface NearbyNetworkEvents extends Record<string, (...args: any[]) => 
   onMessage: (event: { peerId: string; message: string }) => void;
   onStateChanged: (event: { state: string }) => void;
   onError: (event: { message: string }) => void;
-}
+};
 
 export interface NearbyNetworkNativeModule extends NativeModule<NearbyNetworkEvents> {
   addListener<K extends keyof NearbyNetworkEvents>(eventName: K, listener: NearbyNetworkEvents[K]): { remove(): void };

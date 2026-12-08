@@ -10,47 +10,33 @@ import {
   Animated,
   Easing,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
 import type { ActiveClue } from '../../engine/types';
 import type { CellRect } from '../components/BoardCell';
-import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
 import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
+import { ClueCardBody } from '../components/clue/ClueCardBody';
+import { ClueJudgeBackdrop, useClueJudgeGesture } from '../components/clue/ClueJudgeBackdrop';
+import { useClueKeyboardShortcuts } from '../components/clue/useClueKeyboardShortcuts';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
-import { colors, shadow, type as typeTokens } from '../theme/tokens';
+import { colors } from '../theme/tokens';
 import {
   shouldCommitSkip,
   SKIP_COMMIT_DISTANCE,
   verticalClueGesture,
   type VerticalClueGesture,
 } from './clueGestures';
-import {
-  clueLineHeight,
-  REVEAL_ANSWER_GAP,
-} from './clueTextFit';
-import { useClueTextFit } from './useClueTextFit';
-import { splitPresenterClueText } from './cluePresenter';
-
-/** Horizontal drag (px) past which a release commits the judgement. */
-const SWIPE_THRESHOLD = 110;
-/** Horizontal velocity (px/ms) that commits even below SWIPE_THRESHOLD. */
-const SWIPE_VELOCITY = 0.5;
 
 /** Downward drag (px) on the keyboard past which a release locks the answer. */
 const LOCK_THRESHOLD = 80;
 /** Downward velocity (px/ms) that commits even below LOCK_THRESHOLD. */
 const LOCK_VELOCITY = 0.5;
-
-/** How long the CORRECT/WRONG verdict color holds before committing. */
-const VERDICT_HOLD_MS = 500;
 
 /** Minimum sheet height as a fraction of the screen; the keys stretch to
  *  fill it, and on short screens the content's own minimum wins instead. */
@@ -68,11 +54,6 @@ export const CARD_BOTTOM_MARGIN = 44;
  *  footprint; ExpandingClueOverlay's CARD_WIDTH_FRACTION must equal
  *  1 - 2 * this. */
 export const CARD_H_PAD = '5%';
-
-/** Most of the card's bottom padding remains usable by the answer reveal.
- * Keep a few pixels of safety inside the clipped card edge. */
-const CARD_VERTICAL_PADDING = 28;
-const REVEAL_BOTTOM_ALLOWANCE = CARD_VERTICAL_PADDING - 4;
 
 interface RevealInfo {
   /** The clue's correct answer, shown on the card in gold. */
@@ -178,9 +159,7 @@ export function ClueScreen({
   // decks without closing the sheet or losing the chosen deck across lock/unlock.
   const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
   const { width, height } = useWindowDimensions();
-  const pan = useRef(new Animated.Value(0)).current;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
-  const clueTextRef = useRef<ComponentRef<typeof Text>>(null);
   const skipDrag = useRef(new Animated.Value(0)).current;
   const skipDistanceRef = useRef(0);
   const verticalGestureRef = useRef<VerticalClueGesture>(null);
@@ -189,70 +168,6 @@ export function ClueScreen({
     setActiveKeyboardType(keyboardType);
   }, [clue.id, keyboardType]);
 
-  const presentedClue = useMemo(
-    () => splitPresenterClueText(sanitizeText(clue.text)),
-    [clue.text],
-  );
-  const displayedClueText = presentedClue.clueText.toUpperCase();
-
-  const {
-    fitKey,
-    clueFontSize,
-    clueFitReady,
-    handleBodyLayout,
-    handleAnswerMeasureLayout,
-    handleClueTextLines,
-    recordClueWebLayout,
-  } = useClueTextFit({
-    clueId: clue.id,
-    isFinalWagerPhase,
-    revealBottomAllowance: REVEAL_BOTTOM_ALLOWANCE,
-  });
-
-  const handleClueTextLayout = useCallback((event: LayoutChangeEvent) => {
-    recordClueWebLayout(event);
-    if (!onClueTextLayout) return;
-    requestAnimationFrame(() => {
-      rootRef.current?.measureInWindow((rootX, rootY) => {
-        clueTextRef.current?.measureInWindow((x, y, textWidth, textHeight) => {
-          onClueTextLayout({
-            x: x - rootX,
-            y: y - rootY,
-            width: textWidth,
-            height: textHeight,
-          });
-        });
-      });
-    });
-  }, [onClueTextLayout, recordClueWebLayout]);
-
-  const revealAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (reveal) {
-      Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
-        Animated.timing(revealAnim, {
-          toValue: 1,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      revealAnim.setValue(0);
-    }
-  }, [reveal, revealAnim]);
-
-  const revealOpacity = revealAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
-
-  const answerSlide = revealAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [24, 0],
-  });
   // An empty keyboard can be dismissed temporarily and summoned again while
   // time remains. Only a swipe-down with typed text locks an answer.
   // `dismissed` resets whenever `showKeyboard` drops (lock, phase change,
@@ -390,109 +305,85 @@ export function ClueScreen({
     sheetOpacity,
   ]);
 
-  // The sheet slides up from fully below the screen's bottom edge into place.
-  const panelRise = kb.interpolate({
-    inputRange: [0, 1],
-    outputRange: [panelHeight, 0],
-  });
-  // The sheet's true offset from fully-raised: the phase-driven slide plus
-  // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
-  // Everything that reacts to the keyboard (clue rise/scale, header fade,
-  // lights) keys off this instead of `kb` alone, so it tracks the sheet
-  // through a swipe-down too — including the drag-to-dismiss slide-out,
-  // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
-  // matters most on the final-wager screen, where dismissing the keyboard
-  // leaves you on the same card instead of changing phase.
-  const sheetOffset = Animated.add(panelRise, kbDrag);
-  // The clue glides up in lockstep so it re-centers in the visible card
-  // area left above the sheet, shrinking a touch. The card's bottom edge
-  // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
-  // the sheet's top sits panelHeight above it — half the difference
-  // recenters the text, plus half the header strip that fades out while
-  // typing (category and value give their space to the clue).
-  const clueRise = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
-    extrapolate: 'clamp',
-  });
-  const clueScale = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [0.9, 1],
-    extrapolate: 'clamp',
-  });
-  // Category and value fade away while the keyboard is up — every visible
-  // pixel of the card belongs to the clue while answering.
-  const headerFade = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  // The activation lights ride along: from their resting band just under
-  // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
-  // sheet, landing right under the typed answer. One instance the whole
-  // time, so the drain animation never restarts mid-flight.
-  const lightsRise = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [
-      -(panelHeight - PLAYER_BAR_HEIGHT - LIGHTS_REST_BOTTOM - LIGHTS_SHEET_OFFSET),
-      0,
-    ],
-    extrapolate: 'clamp',
-  });
-  // At rest the strip spans 96% of the clue card (see ActivationLights);
-  // the sheet is narrower, so the strip compresses horizontally in flight
-  // to land just inside the sheet's edges.
-  const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
-  const sheetWidth = width * SHEET_WIDTH_PCT;
-  const lightsSqueeze = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [(sheetWidth - 44) / stripWidth, 1],
-    extrapolate: 'clamp',
-  });
-
-  // Swiping judges the answer on the stand, only once the reveal is up.
-  const judgeActive = !!onJudge && !!canJudge;
-
-  const commitJudge = useCallback((correct: boolean) => {
-    if (!onJudge) return;
-    const snapBack = () =>
-      Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
-    Animated.sequence([
-      Animated.timing(pan, {
-        toValue: correct ? width : -width,
-        duration: 160,
-        useNativeDriver: false,
-      }),
-      Animated.delay(VERDICT_HOLD_MS),
-    ]).start(() => {
-      onJudge(correct);
-      if (!correct) snapBack();
+  // Memoize the derived animated graph so typing into the answer sheet never
+  // rebuilds the interpolated nodes on every keystroke.
+  const {
+    panelRise,
+    clueRise,
+    clueScale,
+    headerFade,
+    lightsRise,
+    lightsSqueeze,
+  } = useMemo(() => {
+    // The sheet slides up from fully below the screen's bottom edge into place.
+    const rise = kb.interpolate({
+      inputRange: [0, 1],
+      outputRange: [panelHeight, 0],
     });
-  }, [onJudge, pan, width]);
-
-  const panResponder = useMemo(() => {
-    if (!judgeActive || !onJudge) return null;
-    const snapBack = () =>
-      Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
-
-    return PanResponder.create({
-      // Claim the gesture only for clearly horizontal drags, so plain taps
-      // still reach the Pressable underneath.
-      onMoveShouldSetPanResponder: (_e, g) =>
-        Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-      onPanResponderMove: Animated.event([null, { dx: pan }], {
-        useNativeDriver: false,
+    // The sheet's true offset from fully-raised: the phase-driven slide plus
+    // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
+    // Everything that reacts to the keyboard (clue rise/scale, header fade,
+    // lights) keys off this instead of `kb` alone, so it tracks the sheet
+    // through a swipe-down too — including the drag-to-dismiss slide-out,
+    // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
+    // matters most on the final-wager screen, where dismissing the keyboard
+    // leaves you on the same card instead of changing phase.
+    const offset = Animated.add(rise, kbDrag);
+    // At rest the light strip spans 96% of the clue card (see
+    // ActivationLights); the sheet is narrower, so the strip compresses
+    // horizontally in flight to land just inside the sheet's edges.
+    const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
+    const sheetWidth = width * SHEET_WIDTH_PCT;
+    return {
+      panelRise: rise,
+      // The clue glides up in lockstep so it re-centers in the visible card
+      // area left above the sheet, shrinking a touch. The card's bottom edge
+      // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
+      // the sheet's top sits panelHeight above it — half the difference
+      // recenters the text, plus half the header strip that fades out while
+      // typing (category and value give their space to the clue).
+      clueRise: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
+        extrapolate: 'clamp',
       }),
-      onPanResponderRelease: (_e, g) => {
-        if (Math.abs(g.dx) > SWIPE_THRESHOLD || (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY)) {
-          commitJudge(g.dx > 0);
-        } else {
-          snapBack();
-        }
-      },
-      onPanResponderTerminate: snapBack,
-    });
-  }, [judgeActive, onJudge, pan, commitJudge]);
+      clueScale: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [0.9, 1],
+        extrapolate: 'clamp',
+      }),
+      // Category and value fade away while the keyboard is up — every visible
+      // pixel of the card belongs to the clue while answering.
+      headerFade: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      }),
+      // The activation lights ride along: from their resting band just under
+      // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
+      // sheet, landing right under the typed answer. One instance the whole
+      // time, so the drain animation never restarts mid-flight.
+      lightsRise: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [
+          -(panelHeight - PLAYER_BAR_HEIGHT - LIGHTS_REST_BOTTOM - LIGHTS_SHEET_OFFSET),
+          0,
+        ],
+        extrapolate: 'clamp',
+      }),
+      lightsSqueeze: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [(sheetWidth - 44) / stripWidth, 1],
+        extrapolate: 'clamp',
+      }),
+    };
+  }, [kb, kbDrag, panelHeight, width]);
+
+  const judge = useClueJudgeGesture({
+    enabled: !!canJudge,
+    onJudge,
+    screenWidth: width,
+  });
 
   // One screen-level responder owns every vertical gesture. This ordering is
   // the important invariant: a visible keyboard always owns a downward drag;
@@ -609,8 +500,8 @@ export function ClueScreen({
               s.onBuzz();
             } else if (s.dismissed) {
               s.setDismissed(false);
-            } else if (onUnlockAnswer) {
-              onUnlockAnswer();
+            } else if (s.onUnlockAnswer) {
+              s.onUnlockAnswer();
             }
           }
         }
@@ -655,45 +546,7 @@ export function ClueScreen({
     setDismissed,
   };
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      const s = stateRef.current;
-      if ((e.key === 'p' || e.key === 'P') && s.onSkip) { e.preventDefault(); s.onSkip(); return; }
-      if (s.canBuzz && s.onBuzz && e.key === ' ') {
-        e.preventDefault();
-        s.onBuzz();
-        return;
-      }
-      if (s.onLockAnswer && s.answer && e.key === 'Enter') {
-        s.onLockAnswer(s.answer);
-        return;
-      }
-      if (e.key === 'ArrowDown' && !s.keyboardVisible && s.canPass) {
-        e.preventDefault();
-        s.onPass?.();
-        return;
-      }
-      if (s.showKeyboard && s.onAnswerChange) {
-        if (e.key === 'ArrowDown' && s.keyboardVisible) {
-          e.preventDefault();
-          if (s.onLockAnswer && s.answer) {
-            s.onLockAnswer(s.answer);
-          } else {
-            s.setDismissed(true);
-          }
-          return;
-        }
-        if (e.key === 'ArrowUp' && s.dismissed) { e.preventDefault(); s.setDismissed(false); return; }
-        if (e.key === 'Backspace') { e.preventDefault(); s.onAnswerChange((s.answer ?? '').slice(0, -1)); return; }
-        if (e.key.length === 1 && /[a-zA-Z0-9 ',.!?-]/.test(e.key)) {
-          s.onAnswerChange((s.answer ?? '') + e.key.toUpperCase());
-        }
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
+  useClueKeyboardShortcuts(stateRef);
 
   // Tap-to-buzz / tap-to-summon works anywhere on screen, not just on the
   // card: the full-screen layer below catches taps outside the card, and
@@ -706,45 +559,29 @@ export function ClueScreen({
         ? () => setDismissed(false)
         : onUnlockAnswer;
 
-  const skipTranslateY = skipDrag.interpolate({
-    inputRange: [0, SKIP_COMMIT_DISTANCE],
-    outputRange: [-68, 0],
-    extrapolate: 'clamp',
-  });
-  const skipOpacity = skipDrag.interpolate({
-    inputRange: [0, 20, SKIP_COMMIT_DISTANCE],
-    outputRange: [0, 0.4, 1],
-    extrapolate: 'clamp',
-  });
-
-  const correctOpacity = pan.interpolate({
-    inputRange: [0, SWIPE_THRESHOLD],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  const incorrectOpacity = pan.interpolate({
-    inputRange: [-SWIPE_THRESHOLD, 0],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
+  const { skipTranslateY, skipOpacity } = useMemo(
+    () => ({
+      skipTranslateY: skipDrag.interpolate({
+        inputRange: [0, SKIP_COMMIT_DISTANCE],
+        outputRange: [-68, 0],
+        extrapolate: 'clamp',
+      }),
+      skipOpacity: skipDrag.interpolate({
+        inputRange: [0, 20, SKIP_COMMIT_DISTANCE],
+        outputRange: [0, 0.4, 1],
+        extrapolate: 'clamp',
+      }),
+    }),
+    [skipDrag],
+  );
 
   return (
     <View ref={rootRef} collapsable={false} style={styles.root} {...screenPanResponder.panHandlers}>
       {/* Verdict backgrounds revealed as the card slides away */}
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.bgCorrect, { opacity: correctOpacity }]}
-      >
-        <Text style={styles.verdictText} allowFontScaling={false}>
-          CORRECT
-        </Text>
-      </Animated.View>
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.bgIncorrect, { opacity: incorrectOpacity }]}
-      >
-        <Text style={styles.verdictText} allowFontScaling={false}>
-          WRONG
-        </Text>
-      </Animated.View>
+      <ClueJudgeBackdrop
+        correctOpacity={judge.correctOpacity}
+        incorrectOpacity={judge.incorrectOpacity}
+      />
 
       {/* Full-screen tap catcher for everywhere the card doesn't cover
           (margins, the band below the card): buzzing and summoning the
@@ -754,7 +591,7 @@ export function ClueScreen({
       <Animated.View
         style={[
           styles.cardWrap,
-          { transform: [{ translateX: pan }] }
+          { transform: [{ translateX: judge.pan }] },
         ]}
         onLayout={event => {
           const { x, y, width: cardWidth, height: cardHeight } = event.nativeEvent.layout;
@@ -765,147 +602,25 @@ export function ClueScreen({
             height: cardHeight,
           });
         }}
-        {...(panResponder ? panResponder.panHandlers : {})}
+        {...(judge.panHandlers ?? {})}
       >
         {/* Tapping anywhere on the card is the buzzer (only live while the
             window is open and this player hasn't buzzed yet). If the
             keyboard was dismissed without locking, tapping brings it back. */}
-        <Pressable
-          style={[
-            styles.card,
-            isFinalRound && { backgroundColor: 'transparent', paddingHorizontal: 0 },
-          ]}
+        <ClueCardBody
+          clue={clue}
+          isFinalRound={isFinalRound}
+          isFinalWagerPhase={isFinalWagerPhase}
+          contentVisible={contentVisible}
+          reveal={reveal}
+          headerFade={headerFade}
+          clueRise={clueRise}
+          clueScale={clueScale}
+          clueTextOpacity={clueTextOpacity}
           onPress={handleTap}
-        >
-          {/* The FJ card zeroes its horizontal padding, so its header carries
-              its own during the wager phase. */}
-          <Animated.View
-            style={[
-              styles.header,
-              isFinalWagerPhase && styles.headerFinalWager,
-              { opacity: contentVisible ? headerFade : 0 },
-            ]}
-          >
-            <View style={styles.categoryWrap}>
-              <Text
-                style={styles.category}
-                numberOfLines={2}
-                adjustsFontSizeToFit
-                minimumFontScale={0.55}
-                allowFontScaling={false}
-              >
-                {sanitizeText(clue.category).toUpperCase()}
-              </Text>
-            </View>
-            <Text style={styles.value} numberOfLines={1} allowFontScaling={false}>
-              {clue.value ? `$${clue.value}` : ''}
-            </Text>
-          </Animated.View>
-
-          <View style={styles.body} onLayout={handleBodyLayout}>
-            {!isFinalWagerPhase && (
-              <>
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.answerMeasure}
-                >
-                  <Text
-                    style={styles.revealAnswer}
-                    allowFontScaling={false}
-                    onLayout={handleAnswerMeasureLayout}
-                  >
-                    {sanitizeText(clue.answer).toUpperCase()}
-                  </Text>
-                </View>
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.clueMeasure}
-                >
-                  <Text
-                    key={`measure:${fitKey}:${clueFontSize}`}
-                    style={[
-                      styles.clueText,
-                      { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
-                    ]}
-                    allowFontScaling={false}
-                    onTextLayout={handleClueTextLines}
-                  >
-                    {displayedClueText}
-                  </Text>
-                </View>
-              </>
-            )}
-            <Animated.View
-              style={{
-                transform: [{ translateY: clueRise }, { scale: clueScale }],
-                alignItems: 'center',
-                position: 'relative',
-                opacity: contentVisible && (Platform.OS === 'web' || clueFitReady)
-                  ? (clueTextOpacity ?? 1)
-                  : 0,
-              }}
-            >
-              {presentedClue.presenter && (
-                <View style={styles.presenterWrap}>
-                  <Text
-                    style={[
-                      styles.presenterText,
-                      {
-                        fontSize: clueFontSize,
-                        lineHeight: clueLineHeight(clueFontSize),
-                      },
-                    ]}
-                    numberOfLines={2}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.7}
-                    allowFontScaling={false}
-                  >
-                    {presentedClue.presenter.toUpperCase()} PRESENTS CLUE
-                  </Text>
-                </View>
-              )}
-              <Text
-                key={`${fitKey}:${clueFontSize}`}
-                ref={clueTextRef}
-                style={[
-                  styles.clueText,
-                  isFinalWagerPhase
-                    ? styles.wagerCategoryText
-                    : { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
-                ]}
-                allowFontScaling={false}
-                onLayout={handleClueTextLayout}
-              >
-                {displayedClueText}
-              </Text>
-
-              {/* The reveal: correct answer in gold under the clue text. */}
-              {reveal && (
-                <Animated.View
-                  style={[
-                    styles.revealWrap,
-                    {
-                      position: 'absolute',
-                      top: '100%',
-                      left: -400,
-                      right: -400,
-                      opacity: revealOpacity,
-                      transform: [{ translateY: answerSlide }],
-                    },
-                  ]}
-                >
-                  <Text style={styles.revealAnswer} allowFontScaling={false}>
-                    {sanitizeText(reveal.correctAnswer).toUpperCase()}
-                  </Text>
-                </Animated.View>
-              )}
-            </Animated.View>
-          </View>
-        </Pressable>
+          rootRef={rootRef}
+          onClueTextLayout={onClueTextLayout}
+        />
 
       </Animated.View>
 
@@ -985,25 +700,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
   },
-  bgCorrect: {
-    backgroundColor: colors.judgeCorrect,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bgIncorrect: {
-    backgroundColor: colors.judgeIncorrect,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  verdictText: {
-    fontFamily: typeTokens.board,
-    fontSize: 54,
-    color: '#FFFFFF',
-    transform: [{ scaleX: 0.85 }],
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
-  },
   cardWrap: {
     flex: 1,
     overflow: 'hidden',
@@ -1012,109 +708,6 @@ const styles = StyleSheet.create({
     // The overlay fills the screen, so the card itself keeps the
     // player-bar strip clear in addition to its own bottom margin.
     marginBottom: CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT,
-  },
-  card: {
-    flex: 1,
-    backgroundColor: colors.cell,
-    paddingHorizontal: 36,
-    paddingVertical: CARD_VERTICAL_PADDING,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  headerFinalWager: {
-    paddingHorizontal: 36,
-  },
-  categoryWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  category: {
-    fontFamily: typeTokens.board,
-    fontSize: 20,
-    color: colors.categoryText,
-    transform: [{ scaleX: 0.85 }],
-  },
-  value: {
-    fontFamily: typeTokens.board,
-    fontSize: 20,
-    color: colors.gold,
-    transform: [{ scaleX: 0.85 }],
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
-  },
-  body: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  answerMeasure: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    opacity: 0,
-    alignItems: 'center',
-  },
-  clueMeasure: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    opacity: 0,
-    alignItems: 'center',
-  },
-  presenterWrap: {
-    position: 'absolute',
-    bottom: '100%',
-    left: -400,
-    right: -400,
-    marginBottom: 2,
-    alignItems: 'center',
-  },
-  presenterText: {
-    maxWidth: '80%',
-    fontFamily: typeTokens.ui500,
-    letterSpacing: 0.5,
-    color: colors.categoryText,
-    opacity: 0.68,
-    textAlign: 'center',
-  },
-  clueText: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 26,
-    lineHeight: 38,
-    letterSpacing: 0.5,
-    color: colors.categoryText,
-    textAlign: 'center',
-    // Cap the measure on wide screens — a wall-to-wall single line reads
-    // worse than a centered two-liner.
-    maxWidth: 880,
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
-  },
-  wagerCategoryText: {
-    fontSize: 40,
-    lineHeight: 50,
-  },
-  revealWrap: {
-    marginTop: REVEAL_ANSWER_GAP,
-    alignItems: 'center',
-    gap: 10,
-  },
-  revealAnswer: {
-    fontFamily: typeTokens.board,
-    fontSize: 30,
-    color: colors.gold,
-    transform: [{ scaleX: 0.85 }],
-    textAlign: 'center',
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
   },
   skipIconWrap: {
     position: 'absolute',

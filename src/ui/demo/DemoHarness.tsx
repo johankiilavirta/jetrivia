@@ -114,6 +114,9 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
       state.status === 'FINAL_WAGER' ||
       state.status === 'FINAL_ANSWER');
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   useEffect(() => {
     if (
       state.status === 'FINAL_WAGER' ||
@@ -130,9 +133,10 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
       setPhaseDeadline(null);
       return;
     }
-    const ms = state.status === 'CLUE_READING' && state.activeClue
-      ? computeReadingMs(state.activeClue.text)
-      : state.status === 'CLUE_EXPIRED' && (state.passedPlayerIds?.length ?? 0) > 0
+    const current = stateRef.current;
+    const ms = state.status === 'CLUE_READING' && current.activeClue
+      ? computeReadingMs(current.activeClue.text)
+      : state.status === 'CLUE_EXPIRED' && (current.passedPlayerIds?.length ?? 0) > 0
         ? 3000
         : phase.ms;
     const deadline = Date.now() + ms;
