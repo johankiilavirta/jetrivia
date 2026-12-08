@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import type { Transport } from '../../engine/transport';
 import type { GameStatus } from '../../engine/types';
-import { lookupSpokenText } from '../../session/ttsCache';
 
 let bestVoicePromise: Promise<string | undefined> | null = null;
 async function getBestEnglishVoice(): Promise<string | undefined> {
@@ -33,7 +32,6 @@ export interface ClueNarrationOptions {
   clueId: number | undefined;
   clueText: string | undefined;
   expandedClueId: number | null;
-  gameNumber: number | undefined;
 }
 
 export function useClueNarration({
@@ -46,7 +44,6 @@ export function useClueNarration({
   clueId,
   clueText,
   expandedClueId,
-  gameNumber,
 }: ClueNarrationOptions): void {
   useEffect(() => {
     if (
@@ -83,10 +80,7 @@ export function useClueNarration({
         speech = await import('expo-speech');
         const [, voiceId] = await Promise.all([speech.stop(), getBestEnglishVoice()]);
         if (cancelled) return;
-        const spokenText = gameNumber != null
-          ? (lookupSpokenText(gameNumber, clueId) ?? clueText)
-          : clueText;
-        speech.speak(spokenText, {
+        speech.speak(clueText, {
           ...(voiceId !== undefined && { voice: voiceId }),
           onDone: finish,
           onStopped: finish,
@@ -108,7 +102,6 @@ export function useClueNarration({
     clueId,
     clueText,
     expandedClueId,
-    gameNumber,
     localIsHost,
     onTextToSpeechChange,
     serverPeerId,

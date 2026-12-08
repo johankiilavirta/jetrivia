@@ -102,7 +102,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     clueId: gameState?.activeClue?.id,
     clueText: gameState?.activeClue?.text,
     expandedClueId,
-    gameNumber: boardData?.gameNumber,
   });
 
   const playerId = initialState?.playerId ?? null;
