@@ -3,6 +3,9 @@ import { Animated, Easing } from 'react-native';
 import type { BoardDefinition } from '../../../data/boardTypes';
 import type { SessionMode } from '../../../session/sessionProvider';
 
+/** How long to wait for categories before revealing the room code alone. */
+const REVEAL_FALLBACK_MS = 800;
+
 export interface UseLobbyRevealOptions {
   roomCode: number;
   canStart: boolean;
@@ -20,10 +23,29 @@ export interface LobbyRevealState {
   contentOpacity: Animated.Value;
 }
 
+function codeLabelFor(roomCode: number, canStart: boolean, sessionMode: SessionMode | undefined): string {
+  if (roomCode <= 0) return '';
+  if (canStart) return 'SWIPE UP TO START GAME';
+  return `SHARE THIS ${(sessionMode ?? 'ONLINE').toUpperCase()} ROOM`;
+}
+
+function fadeIn(value: Animated.Value): void {
+  requestAnimationFrame(() => {
+    Animated.timing(value, {
+      toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
+    }).start();
+  });
+}
+
 /**
- * Coordinates the lobby's cohesive initial reveal (room code, label, and real
- * board categories fading in together), the `canStart` label fade-swap, and
- * the game-start handoff fade-out.
+ * Coordinates the lobby's initial reveal, the code label swap, and the
+ * game-start fade-out.
+ *
+ * The room code block appears once there is a room code and either the
+ * board's categories have loaded or REVEAL_FALLBACK_MS has passed. Categories
+ * fade in whenever a board is present after that, so they reveal together
+ * with the code when both are ready, and on their own when they arrive late
+ * or reload after the host changes the game number.
  */
 export function useLobbyReveal({
   roomCode,
@@ -37,45 +59,56 @@ export function useLobbyReveal({
   const codeVisible = useRef(new Animated.Value(0)).current;
   const categoriesVisible = useRef(new Animated.Value(0)).current;
   const codeLabelOpacity = useRef(new Animated.Value(1)).current;
-  const [codeLabelText, setCodeLabelText] = useState('');
 
-  const fadeStartedRef = useRef(false);
-  // True once the cohesive initial reveal has run; guards the canStart swap.
-  const initialRevealDoneRef = useRef(false);
-  const roomCodeArmedRef = useRef(false);
-  const revealFiredRef = useRef(false);
-  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [fallbackElapsed, setFallbackElapsed] = useState(false);
+  const hasRoom = roomCode > 0;
 
-  // Stable refs so reveal / fade callbacks don't go stale.
-  const canStartRef = useRef(canStart);
-  canStartRef.current = canStart;
-  const sessionModeRef = useRef(sessionMode);
-  sessionModeRef.current = sessionMode;
-  const onFadeOutDoneRef = useRef(onFadeOutDone);
-  onFadeOutDoneRef.current = onFadeOutDone;
-
-  // ── Code label fade-swap on canStart (only after initial reveal) ─────────
+  // ── Initial reveal ────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!initialRevealDoneRef.current) return;
-    const newText = canStart
-      ? 'SWIPE UP TO START GAME'
-      : 'SHARE THIS ' + (sessionModeRef.current ?? 'ONLINE').toUpperCase() + ' ROOM';
+    if (!hasRoom || revealed) return;
+    const timer = setTimeout(() => setFallbackElapsed(true), REVEAL_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [hasRoom, revealed]);
+
+  useEffect(() => {
+    if (revealed || !hasRoom || !(realBoard || fallbackElapsed)) return;
+    setRevealed(true);
+    fadeIn(codeVisible);
+  }, [codeVisible, fallbackElapsed, hasRoom, realBoard, revealed]);
+
+  useEffect(() => {
+    if (!revealed) return;
+    if (realBoard) fadeIn(categoriesVisible);
+    else categoriesVisible.setValue(0);
+  }, [categoriesVisible, realBoard, revealed]);
+
+  // ── Code label: set directly while hidden, fade-swap once visible ────────
+  const label = codeLabelFor(roomCode, canStart, sessionMode);
+  const [codeLabelText, setCodeLabelText] = useState(label);
+
+  useEffect(() => {
+    if (label === codeLabelText) return;
+    if (!revealed) {
+      setCodeLabelText(label);
+      return;
+    }
     Animated.timing(codeLabelOpacity, {
-      toValue: 0,
-      duration: 170,
-      useNativeDriver: true,
+      toValue: 0, duration: 170, useNativeDriver: true,
     }).start(({ finished }) => {
       if (!finished) return;
-      setCodeLabelText(newText);
+      setCodeLabelText(label);
       Animated.timing(codeLabelOpacity, {
-        toValue: 1,
-        duration: 170,
-        useNativeDriver: true,
+        toValue: 1, duration: 170, useNativeDriver: true,
       }).start();
     });
-  }, [canStart, codeLabelOpacity]);
+  }, [codeLabelOpacity, codeLabelText, label, revealed]);
 
-  // ── Fade out when game starts ─────────────────────────────────────────────
+  // ── Fade out when the game starts ─────────────────────────────────────────
+  const onFadeOutDoneRef = useRef(onFadeOutDone);
+  onFadeOutDoneRef.current = onFadeOutDone;
+  const fadeStartedRef = useRef(false);
+
   useEffect(() => {
     if (!fadeOut || fadeStartedRef.current) return;
     fadeStartedRef.current = true;
@@ -88,76 +121,6 @@ export function useLobbyReveal({
       useNativeDriver: true,
     }).start(() => onFadeOutDoneRef.current?.());
   }, [contentOpacity, fadeOut]);
-
-  // ── Cohesive initial reveal ───────────────────────────────────────────────
-  // Room code, label, and board categories all fade in as one unit.
-  // Strategy: roomCode effect arms a ref + sets label text (still invisible).
-  //           realBoard effect fires the parallel animation once both are ready.
-  //           A fallback timer in the roomCode effect ensures the code block
-  //           always appears even if categories never load.
-  useEffect(() => {
-    if (roomCode <= 0) return;
-    // Arm: set label text while the block is still invisible.
-    roomCodeArmedRef.current = true;
-    setCodeLabelText(
-      canStartRef.current
-        ? 'SWIPE UP TO START GAME'
-        : 'SHARE THIS ' + (sessionModeRef.current ?? 'ONLINE').toUpperCase() + ' ROOM',
-    );
-    // Fallback: if categories never arrive, reveal the code block alone after 800ms.
-    revealTimerRef.current = setTimeout(() => {
-      if (revealFiredRef.current) return;
-      revealFiredRef.current = true;
-      initialRevealDoneRef.current = true;
-      requestAnimationFrame(() => {
-        Animated.timing(codeVisible, {
-          toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-        }).start();
-      });
-    }, 800);
-    return () => {
-      if (revealTimerRef.current) {
-        clearTimeout(revealTimerRef.current);
-        revealTimerRef.current = null;
-      }
-    };
-  }, [codeVisible, roomCode]);
-
-  useEffect(() => {
-    if (!realBoard) {
-      if (revealFiredRef.current) {
-        // Post-reveal category reload (host changed game # mid-lobby).
-        categoriesVisible.setValue(0);
-      }
-      return;
-    }
-    if (roomCodeArmedRef.current && !revealFiredRef.current) {
-      // Both are ready — fire cohesive reveal.
-      revealFiredRef.current = true;
-      initialRevealDoneRef.current = true;
-      if (revealTimerRef.current) {
-        clearTimeout(revealTimerRef.current);
-        revealTimerRef.current = null;
-      }
-      requestAnimationFrame(() => {
-        Animated.parallel([
-          Animated.timing(codeVisible, {
-            toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-          }),
-          Animated.timing(categoriesVisible, {
-            toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-          }),
-        ]).start();
-      });
-    } else if (revealFiredRef.current) {
-      // Post-reveal category reload.
-      requestAnimationFrame(() => {
-        Animated.timing(categoriesVisible, {
-          toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-        }).start();
-      });
-    }
-  }, [realBoard, codeVisible, categoriesVisible]);
 
   return {
     codeVisible,
