@@ -1,4 +1,5 @@
 import type { WebSocket } from 'ws';
+import type { GameServer } from '../src/engine/server.js';
 import type { Transport } from '../src/engine/transport.js';
 
 // --- Room types ---
@@ -15,6 +16,8 @@ export interface Room {
   players: RoomPlayer[];
   phase: 'lobby' | 'playing';
   serverTransport?: RoomServerTransport;
+  /** Running game server, stopped when the room dissolves. */
+  gameServer?: GameServer;
   /** Board sent at game start, kept so mid-game rejoiners get it too. */
   gameData?: object | null;
   /** Pending dissolve timer while a playing room sits empty (grace period). */
