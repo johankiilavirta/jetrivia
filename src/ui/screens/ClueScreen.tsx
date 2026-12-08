@@ -24,6 +24,7 @@ import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
 import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
 import { ClueJudgeBackdrop, useClueJudgeGesture } from '../components/clue/ClueJudgeBackdrop';
+import { useClueKeyboardShortcuts } from '../components/clue/useClueKeyboardShortcuts';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
@@ -236,15 +237,19 @@ export function ClueScreen({
     }
   }, [reveal, revealAnim]);
 
-  const revealOpacity = revealAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
-
-  const answerSlide = revealAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [24, 0],
-  });
+  const { revealOpacity, answerSlide } = useMemo(
+    () => ({
+      revealOpacity: revealAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, 1],
+      }),
+      answerSlide: revealAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [24, 0],
+      }),
+    }),
+    [revealAnim],
+  );
   // An empty keyboard can be dismissed temporarily and summoned again while
   // time remains. Only a swipe-down with typed text locks an answer.
   // `dismissed` resets whenever `showKeyboard` drops (lock, phase change,
@@ -382,65 +387,79 @@ export function ClueScreen({
     sheetOpacity,
   ]);
 
-  // The sheet slides up from fully below the screen's bottom edge into place.
-  const panelRise = kb.interpolate({
-    inputRange: [0, 1],
-    outputRange: [panelHeight, 0],
-  });
-  // The sheet's true offset from fully-raised: the phase-driven slide plus
-  // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
-  // Everything that reacts to the keyboard (clue rise/scale, header fade,
-  // lights) keys off this instead of `kb` alone, so it tracks the sheet
-  // through a swipe-down too — including the drag-to-dismiss slide-out,
-  // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
-  // matters most on the final-wager screen, where dismissing the keyboard
-  // leaves you on the same card instead of changing phase.
-  const sheetOffset = Animated.add(panelRise, kbDrag);
-  // The clue glides up in lockstep so it re-centers in the visible card
-  // area left above the sheet, shrinking a touch. The card's bottom edge
-  // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
-  // the sheet's top sits panelHeight above it — half the difference
-  // recenters the text, plus half the header strip that fades out while
-  // typing (category and value give their space to the clue).
-  const clueRise = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
-    extrapolate: 'clamp',
-  });
-  const clueScale = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [0.9, 1],
-    extrapolate: 'clamp',
-  });
-  // Category and value fade away while the keyboard is up — every visible
-  // pixel of the card belongs to the clue while answering.
-  const headerFade = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  // The activation lights ride along: from their resting band just under
-  // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
-  // sheet, landing right under the typed answer. One instance the whole
-  // time, so the drain animation never restarts mid-flight.
-  const lightsRise = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [
-      -(panelHeight - PLAYER_BAR_HEIGHT - LIGHTS_REST_BOTTOM - LIGHTS_SHEET_OFFSET),
-      0,
-    ],
-    extrapolate: 'clamp',
-  });
-  // At rest the strip spans 96% of the clue card (see ActivationLights);
-  // the sheet is narrower, so the strip compresses horizontally in flight
-  // to land just inside the sheet's edges.
-  const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
-  const sheetWidth = width * SHEET_WIDTH_PCT;
-  const lightsSqueeze = sheetOffset.interpolate({
-    inputRange: [0, panelHeight],
-    outputRange: [(sheetWidth - 44) / stripWidth, 1],
-    extrapolate: 'clamp',
-  });
+  // Memoize the derived animated graph so typing into the answer sheet never
+  // rebuilds the interpolated nodes on every keystroke.
+  const {
+    panelRise,
+    clueRise,
+    clueScale,
+    headerFade,
+    lightsRise,
+    lightsSqueeze,
+  } = useMemo(() => {
+    // The sheet slides up from fully below the screen's bottom edge into place.
+    const rise = kb.interpolate({
+      inputRange: [0, 1],
+      outputRange: [panelHeight, 0],
+    });
+    // The sheet's true offset from fully-raised: the phase-driven slide plus
+    // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
+    // Everything that reacts to the keyboard (clue rise/scale, header fade,
+    // lights) keys off this instead of `kb` alone, so it tracks the sheet
+    // through a swipe-down too — including the drag-to-dismiss slide-out,
+    // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
+    // matters most on the final-wager screen, where dismissing the keyboard
+    // leaves you on the same card instead of changing phase.
+    const offset = Animated.add(rise, kbDrag);
+    // At rest the light strip spans 96% of the clue card (see
+    // ActivationLights); the sheet is narrower, so the strip compresses
+    // horizontally in flight to land just inside the sheet's edges.
+    const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
+    const sheetWidth = width * SHEET_WIDTH_PCT;
+    return {
+      panelRise: rise,
+      // The clue glides up in lockstep so it re-centers in the visible card
+      // area left above the sheet, shrinking a touch. The card's bottom edge
+      // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
+      // the sheet's top sits panelHeight above it — half the difference
+      // recenters the text, plus half the header strip that fades out while
+      // typing (category and value give their space to the clue).
+      clueRise: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
+        extrapolate: 'clamp',
+      }),
+      clueScale: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [0.9, 1],
+        extrapolate: 'clamp',
+      }),
+      // Category and value fade away while the keyboard is up — every visible
+      // pixel of the card belongs to the clue while answering.
+      headerFade: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [0, 1],
+        extrapolate: 'clamp',
+      }),
+      // The activation lights ride along: from their resting band just under
+      // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
+      // sheet, landing right under the typed answer. One instance the whole
+      // time, so the drain animation never restarts mid-flight.
+      lightsRise: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [
+          -(panelHeight - PLAYER_BAR_HEIGHT - LIGHTS_REST_BOTTOM - LIGHTS_SHEET_OFFSET),
+          0,
+        ],
+        extrapolate: 'clamp',
+      }),
+      lightsSqueeze: offset.interpolate({
+        inputRange: [0, panelHeight],
+        outputRange: [(sheetWidth - 44) / stripWidth, 1],
+        extrapolate: 'clamp',
+      }),
+    };
+  }, [kb, kbDrag, panelHeight, width]);
 
   const judge = useClueJudgeGesture({
     enabled: !!canJudge,
@@ -609,45 +628,7 @@ export function ClueScreen({
     setDismissed,
   };
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      const s = stateRef.current;
-      if ((e.key === 'p' || e.key === 'P') && s.onSkip) { e.preventDefault(); s.onSkip(); return; }
-      if (s.canBuzz && s.onBuzz && e.key === ' ') {
-        e.preventDefault();
-        s.onBuzz();
-        return;
-      }
-      if (s.onLockAnswer && s.answer && e.key === 'Enter') {
-        s.onLockAnswer(s.answer);
-        return;
-      }
-      if (e.key === 'ArrowDown' && !s.keyboardVisible && s.canPass) {
-        e.preventDefault();
-        s.onPass?.();
-        return;
-      }
-      if (s.showKeyboard && s.onAnswerChange) {
-        if (e.key === 'ArrowDown' && s.keyboardVisible) {
-          e.preventDefault();
-          if (s.onLockAnswer && s.answer) {
-            s.onLockAnswer(s.answer);
-          } else {
-            s.setDismissed(true);
-          }
-          return;
-        }
-        if (e.key === 'ArrowUp' && s.dismissed) { e.preventDefault(); s.setDismissed(false); return; }
-        if (e.key === 'Backspace') { e.preventDefault(); s.onAnswerChange((s.answer ?? '').slice(0, -1)); return; }
-        if (e.key.length === 1 && /[a-zA-Z0-9 ',.!?-]/.test(e.key)) {
-          s.onAnswerChange((s.answer ?? '') + e.key.toUpperCase());
-        }
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
+  useClueKeyboardShortcuts(stateRef);
 
   // Tap-to-buzz / tap-to-summon works anywhere on screen, not just on the
   // card: the full-screen layer below catches taps outside the card, and
@@ -660,16 +641,21 @@ export function ClueScreen({
         ? () => setDismissed(false)
         : onUnlockAnswer;
 
-  const skipTranslateY = skipDrag.interpolate({
-    inputRange: [0, SKIP_COMMIT_DISTANCE],
-    outputRange: [-68, 0],
-    extrapolate: 'clamp',
-  });
-  const skipOpacity = skipDrag.interpolate({
-    inputRange: [0, 20, SKIP_COMMIT_DISTANCE],
-    outputRange: [0, 0.4, 1],
-    extrapolate: 'clamp',
-  });
+  const { skipTranslateY, skipOpacity } = useMemo(
+    () => ({
+      skipTranslateY: skipDrag.interpolate({
+        inputRange: [0, SKIP_COMMIT_DISTANCE],
+        outputRange: [-68, 0],
+        extrapolate: 'clamp',
+      }),
+      skipOpacity: skipDrag.interpolate({
+        inputRange: [0, 20, SKIP_COMMIT_DISTANCE],
+        outputRange: [0, 0.4, 1],
+        extrapolate: 'clamp',
+      }),
+    }),
+    [skipDrag],
+  );
 
   return (
     <View ref={rootRef} collapsable={false} style={styles.root} {...screenPanResponder.panHandlers}>
