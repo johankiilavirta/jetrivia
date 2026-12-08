@@ -161,13 +161,18 @@ export function useKeyboardSheet(
     });
   }, [kb, kbDrag, panelHeight]);
 
-  return {
-    visible,
-    panelHeight,
-    open,
-    close,
-    _render: { mounted, panelRise, kbDrag, responder, panelHeight, close },
-  };
+  // Memoized so screens can list `sheet` as a hook dependency without
+  // rebuilding their callbacks and listeners on every render.
+  return useMemo(
+    () => ({
+      visible,
+      panelHeight,
+      open,
+      close,
+      _render: { mounted, panelRise, kbDrag, responder, panelHeight, close },
+    }),
+    [visible, panelHeight, open, close, mounted, panelRise, kbDrag, responder],
+  );
 }
 
 /** Internal state passed to KeyboardSheet component. */
