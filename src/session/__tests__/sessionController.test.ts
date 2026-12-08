@@ -8,6 +8,7 @@ import {
 } from '../sessionController';
 import { buildGameKey } from '../matchKey';
 import { DEMOTION_PROMOTE_GRACE_MS, RETURNING_GUEST_PROMOTE_MS } from '../timings';
+import type { SessionMode } from '../sessionProvider';
 import type { SavedSession, SavedSnapshot } from '../sessionStore';
 import { FakeSessionProvider } from './fakeSessionProvider';
 
