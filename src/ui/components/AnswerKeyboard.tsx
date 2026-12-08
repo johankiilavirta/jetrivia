@@ -2,15 +2,6 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, type as typeTokens } from '../theme/tokens';
 
-/**
- * Deliberately simple in-app keyboard so we never summon the iOS system
- * keyboard: uppercase letters, space and backspace. No shift, no
- * autocorrect, no nonsense. Speaks the score widget's color language:
- * cell-blue key chips set into the sheet's recessed deck, flashing the
- * active-turn highlight blue when pressed. The space bar sits centered
- * on the bottom row.
- */
-
 const LETTER_ROWS = [
   ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
   ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
@@ -19,15 +10,12 @@ const LETTER_ROWS = [
 
 const BACKSPACE = '⌫';
 
-/** Softly rounded keys, echoing the sheet's rounded top corners. */
 const KEY_RADIUS = 8;
 
 interface AnswerKeyboardProps {
   onInsert: (char: string) => void;
   onBackspace: () => void;
-  /** Shows the compact number deck without dismissing the answer sheet. */
   onNumbers?: () => void;
-  /** Final Wager: the keys swap cell navy for the round's charcoal. */
   final?: boolean;
 }
 
@@ -54,8 +42,6 @@ function Key({
   );
 }
 
-/** Memoized: the keys are static, so with stable callbacks the whole deck
- *  skips re-rendering on every keystroke. */
 export const AnswerKeyboard = memo(function AnswerKeyboard({ onInsert, onBackspace, onNumbers, final = false }: AnswerKeyboardProps) {
   return (
     <View style={styles.keyboard}>
@@ -83,8 +69,6 @@ export const AnswerKeyboard = memo(function AnswerKeyboard({ onInsert, onBackspa
 });
 
 const styles = StyleSheet.create({
-  // The keyboard fills whatever height its host gives it: rows share the
-  // space equally and never compress below a comfortable tap target.
   keyboard: {
     flex: 1,
     gap: 5,
@@ -95,7 +79,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 5,
   },
-  /** Symmetric gutters keeping the space bar at 40% of the deck width. */
   spacer: {
     flex: 3,
   },

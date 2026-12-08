@@ -4,9 +4,7 @@ import type { BoardDefinition } from '../../../data/boardTypes';
 import type { SessionMode } from '../../../session/sessionProvider';
 import { ROOM_NAMES } from '../../connectionModes';
 
-/** How long to wait for categories before revealing the room code alone. */
 const REVEAL_FALLBACK_MS = 800;
-/** How long each start hint stays visible on web before fading to the alternate hint. */
 export const START_HINT_CYCLE_MS = 5000;
 
 export interface UseLobbyRevealOptions {
@@ -47,16 +45,6 @@ function fadeIn(value: Animated.Value): void {
   });
 }
 
-/**
- * Coordinates the lobby's initial reveal, the code label swap, and the
- * game-start fade-out.
- *
- * The room code block appears once there is a room code and either the
- * board's categories have loaded or REVEAL_FALLBACK_MS has passed. Categories
- * fade in whenever a board is present after that, so they reveal together
- * with the code when both are ready, and on their own when they arrive late
- * or reload after the host changes the game number.
- */
 export function useLobbyReveal({
   roomCode,
   canStart,
@@ -74,7 +62,6 @@ export function useLobbyReveal({
   const [fallbackElapsed, setFallbackElapsed] = useState(false);
   const hasRoom = roomCode > 0;
 
-  // ── Initial reveal ────────────────────────────────────────────────────────
   useEffect(() => {
     if (!hasRoom || revealed) return;
     const timer = setTimeout(() => setFallbackElapsed(true), REVEAL_FALLBACK_MS);
@@ -93,7 +80,6 @@ export function useLobbyReveal({
     else categoriesVisible.setValue(0);
   }, [categoriesVisible, realBoard, revealed]);
 
-  // ── Alternate between swipe and keyboard start hints on web ──────────────
   const [showKeyStartHint, setShowKeyStartHint] = useState(false);
 
   useEffect(() => {
@@ -108,7 +94,6 @@ export function useLobbyReveal({
     return () => clearInterval(timer);
   }, [canStart, revealed]);
 
-  // ── Code label: set directly while hidden, fade-swap once visible ────────
   const label = codeLabelFor(roomCode, canStart, sessionMode, showKeyStartHint);
   const [codeLabelText, setCodeLabelText] = useState(label);
 
@@ -134,7 +119,6 @@ export function useLobbyReveal({
     };
   }, [codeLabelOpacity, codeLabelText, label, revealed]);
 
-  // ── Fade out when the game starts ─────────────────────────────────────────
   const onFadeOutDoneRef = useRef(onFadeOutDone);
   onFadeOutDoneRef.current = onFadeOutDone;
   const fadeStartedRef = useRef(false);

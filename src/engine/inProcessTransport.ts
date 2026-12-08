@@ -1,12 +1,5 @@
 import type { Transport } from './transport.js';
 
-/**
- * A synchronous, in-memory Transport endpoint.
- *
- * This is the loopback link between the hosting phone's UI and its local
- * authoritative server. It also makes the complete nearby topology testable
- * before a native Network.framework endpoint is available.
- */
 export class InProcessTransport implements Transport {
   private readonly peers = new Map<string, InProcessTransport>();
   private readonly connectCbs: ((peerId: string, playerName?: string) => void)[] = [];

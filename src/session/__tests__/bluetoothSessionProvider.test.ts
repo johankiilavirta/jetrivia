@@ -405,12 +405,9 @@ describe('BluetoothSessionProvider', () => {
     bus.activate('HOST');
     await vi.advanceTimersByTimeAsync(900);
 
-    // The UI hint fires well under a second into the silence...
     expect(lastOfType(host.controls, 'guest-liveness')?.state).toBe('missed');
-    // ...without any actual disconnect (that still needs the 3s watchdog).
     expect(disconnected).toEqual([]);
 
-    // One resumed heartbeat clears the marker again.
     bus.emitTo('HOST', 'onMessage', {
       peerId: 'GUEST',
       message: JSON.stringify({
@@ -453,8 +450,6 @@ describe('BluetoothSessionProvider', () => {
     });
     expect(lastOfType(guest.controls, 'self-liveness')?.state).toBe('missed');
 
-    // When the reverse path resumes, the next host heartbeat clears the same
-    // local marker instead of leaving the two screens permanently mismatched.
     bus.emitTo('HOST', 'onMessage', {
       peerId: 'GUEST',
       message: JSON.stringify({
@@ -493,8 +488,6 @@ describe('BluetoothSessionProvider', () => {
     expect(lastOfType(guest.controls, 'player-kicked')).toBeDefined();
     expect(lastOfType(host.controls, 'guest-liveness')?.state).toBe('dead');
 
-    // The host remains attached to its in-process server and can keep
-    // advancing the authoritative game after removing the remote seat.
     host.run(() => sendAction(host.provider, 'server', { type: 'SKIP_CLUE', clueId: 1 }));
     expect(host.client?.state?.burnedClueIds).toContain(1);
   });
@@ -512,8 +505,6 @@ describe('BluetoothSessionProvider', () => {
     bus.activate('HOST');
     await vi.advanceTimersByTimeAsync(3200);
 
-    // The watchdog has cleared the live peer id, but the host still evicts
-    // the disconnected player's seat by its retained reconnect identity.
     host.run(() => host.provider.kickRemotePlayer());
 
     const rejoined = createPeer('guest', 'GUEST-2');
@@ -586,11 +577,10 @@ describe('BluetoothSessionProvider', () => {
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'R1', text: 'Q', answer: 'A', value: 200 },
     }));
-    await vi.advanceTimersByTimeAsync(6000); // reading lockout (~5-5.5s)
+    await vi.advanceTimersByTimeAsync(6000);
     expect(guest.client?.state?.status).toBe('BUZZ_OPEN');
     guest.run(() => sendAction(guest.provider, 'server', { type: 'BUZZ' }));
 
-    // Simulated typing flood: full text every keystroke, like the UI sends.
     const sentBefore = bus.sent.length;
     const word = 'WHAT IS PLUTO ACTUALLY THOUGH SERIOUSLY';
     for (let i = 1; i <= word.length; i++) {
@@ -598,28 +588,23 @@ describe('BluetoothSessionProvider', () => {
     }
     await vi.advanceTimersByTimeAsync(1200);
 
-    // Both sides converge on the typed text...
     expect(host.client?.state?.buzzes[0]?.answer).toBe(word);
     expect(guest.client?.state?.buzzes[0]?.answer).toBe(word);
 
-    // ...the wire carried compact deltas, never snapshots, for keystrokes...
     const typingWire = bus.sent.slice(sentBefore)
       .filter(s => s.from === 'HOST' && s.to === 'GUEST')
       .map(s => JSON.parse(s.message) as { type?: string });
     expect(typingWire.filter(m => m.type === 'ANSWER_UPDATE')).toHaveLength(word.length);
     expect(typingWire.filter(m => m.type === 'STATE_UPDATE')).toHaveLength(0);
 
-    // ...and liveness never wavered during the burst.
     expect(disconnected).toEqual([]);
     expect(guest.controls.some(m => m.type === 'host-liveness' && m.state !== 'connected')).toBe(false);
 
-    // Undo mid-typing lands both peers back at the board.
     guest.run(() => sendAction(guest.provider, 'server', { type: 'UNDO' }));
     expect(host.client?.state?.status).toBe('CHOOSE_CLUE');
     expect(guest.client?.state?.status).toBe('CHOOSE_CLUE');
     expect(guest.client?.state?.buzzes).toEqual([]);
 
-    // A straggler delta for the undone clue is dropped by the clue-id guard.
     bus.emitTo('GUEST', 'onMessage', {
       peerId: 'HOST',
       message: JSON.stringify({ type: 'ANSWER_UPDATE', playerId: 'bob', clueId: 1, text: 'STALE' }),
@@ -635,12 +620,10 @@ describe('BluetoothSessionProvider', () => {
     saved.players['alice']!.score = 400;
     saved.players['bob']!.score = 200;
 
-    // Bob promoted himself after Alice's host died and resumed from snapshot.
     promoted.run(() => promoted.provider.createRoom('Bob', 142, auth(2, 'leader-bob')));
     promoted.run(() => promoted.provider.startGame({ resume: { state: saved, board: fixtures.game } }));
     expect(promoted.client?.playerId).toBe('bob');
 
-    // Alice's stale host comes back online still believing it leads (epoch 1).
     const staleHost = createPeer('host', 'OLD-HOST');
     staleHost.run(() => staleHost.provider.createRoom('Alice', 142, auth(1, 'leader-alice')));
 
@@ -651,18 +634,13 @@ describe('BluetoothSessionProvider', () => {
     const superseded = lastOfType(staleHost.controls, 'superseded-host');
     expect(superseded?.epoch).toBe(2);
     expect(superseded?.oldEpoch).toBe(1);
-    // The demoting side must never tell the WINNING host "a newer host is
-    // active": the promoted app treats room-error as fatal and would quit
-    // to the menu mid-game.
     expect(lastOfType(promoted.controls, 'room-error')).toBeUndefined();
 
-    // The app reacts by tearing the stale host down and rejoining as guest.
     staleHost.run(() => staleHost.provider.stop());
     const rejoin = createPeer('guest', 'OLD-HOST-REJOIN');
     rejoin.run(() => rejoin.provider.joinRoom(142, 'Alice', auth(1, 'leader-alice')));
     bus.emitTo('OLD-HOST-REJOIN', 'onPeerFound', { peerId: 'GUEST-PROMOTED', name: 'Bob', roomCode: 142 });
 
-    // Resync: same game, scores intact, epoch adopted from the winner.
     const rejoinStarted = lastOfType(rejoin.controls, 'game-started');
     expect(rejoinStarted?.isResume).toBe(true);
     expect(rejoinStarted?.epoch).toBe(2);
@@ -670,8 +648,6 @@ describe('BluetoothSessionProvider', () => {
     expect(rejoin.client?.state?.players['alice']?.score).toBe(400);
     expect(rejoin.client?.state?.players['bob']?.score).toBe(200);
 
-    // The reunited pair plays on: Alice picks, buzzes, and types — synced
-    // to the promoted host through deltas.
     rejoin.run(() => sendAction(rejoin.provider, 'server', {
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'R1', text: 'Q', answer: 'A', value: 200 },
@@ -694,8 +670,6 @@ describe('BluetoothSessionProvider', () => {
     vi.useFakeTimers();
     const saved = createInitialState(['Alice', 'Bob'], 1, null);
 
-    // Alice's committed host survived a radio blip; Bob's side declared it
-    // dead and instantly re-hosted as a CANDIDATE under Alice's exact triple.
     const committed = createPeer('host', 'ORIGINAL-HOST');
     committed.run(() => committed.provider.createRoom('Alice', 142, auth(1, 'leader-alice')));
     committed.run(() => committed.provider.startGame({ resume: { state: saved, board: fixtures.game } }));
@@ -704,20 +678,14 @@ describe('BluetoothSessionProvider', () => {
     candidate.run(() => candidate.provider.createRoom('Bob', 142, auth(1, 'leader-alice'), { candidate: true }));
     candidate.run(() => candidate.provider.startGame({ resume: { state: saved, board: fixtures.game } }));
 
-    // The candidate's authority scan finds the original host again.
     bus.emitTo('CANDIDATE', 'onPeerFound', { peerId: 'ORIGINAL-HOST', name: 'Alice', roomCode: 142 });
 
-    // Committed beats candidate at the identical triple: the candidate
-    // demotes via the usual superseded-host path...
     const superseded = lastOfType(candidate.controls, 'superseded-host');
     expect(superseded?.epoch).toBe(1);
     expect(superseded?.leaderId).toBe('leader-alice');
-    // ...while the committed host is untouched: no supersession, and no
-    // fatal room-error was sent its way.
     expect(committed.controls.some(m => m.type === 'superseded-host')).toBe(false);
     expect(lastOfType(committed.controls, 'room-error')).toBeUndefined();
 
-    // A superseded candidate must never commit its lease afterwards.
     await vi.advanceTimersByTimeAsync(3200);
     expect(candidate.controls.some(m => m.type === 'authority-committed')).toBe(false);
   });
@@ -730,7 +698,6 @@ describe('BluetoothSessionProvider', () => {
     candidate.run(() => candidate.provider.createRoom('Bob', 142, auth(1, 'leader-alice'), { candidate: true }));
     candidate.run(() => candidate.provider.startGame({ resume: { state: saved, board: fixtures.game } }));
 
-    // During the lease the candidate serves under the dead host's triple.
     const started = lastOfType(candidate.controls, 'game-started');
     expect(started?.epoch).toBe(1);
     expect(started?.leaderId).toBe('leader-alice');
@@ -738,14 +705,11 @@ describe('BluetoothSessionProvider', () => {
 
     await vi.advanceTimersByTimeAsync(3200);
 
-    // Lease expired: epoch bump plus a fresh leaderId, announced to the app.
     const committed = lastOfType(candidate.controls, 'authority-committed');
     expect(committed?.epoch).toBe(2);
     expect(typeof committed?.leaderId).toBe('string');
     expect(committed?.leaderId).not.toBe('leader-alice');
 
-    // Alice's host relaunches still claiming epoch 1 → the existing
-    // old-host-return supersession flow demotes it.
     const staleHost = createPeer('host', 'OLD-HOST');
     staleHost.run(() => staleHost.provider.createRoom('Alice', 142, auth(1, 'leader-alice')));
     bus.emitTo('CANDIDATE', 'onPeerFound', { peerId: 'OLD-HOST', name: 'Alice', roomCode: 142 });
@@ -765,9 +729,6 @@ describe('BluetoothSessionProvider', () => {
     candidate.run(() => candidate.provider.createRoom('Bob', 142, auth(1, 'leader-alice'), { candidate: true }));
     candidate.run(() => candidate.provider.startGame({ resume: { state: saved, board: fixtures.game } }));
 
-    // The former host's player rejoins as a guest before the lease expires,
-    // carrying the dead host's triple: it must JOIN the candidate, not
-    // supersede it, and the join commits the candidate immediately.
     const rejoin = createPeer('guest', 'OLD-HOST-REJOIN');
     rejoin.run(() => rejoin.provider.joinRoom(142, 'Alice', auth(1, 'leader-alice')));
 
@@ -775,13 +736,10 @@ describe('BluetoothSessionProvider', () => {
     const committed = lastOfType(candidate.controls, 'authority-committed');
     expect(committed?.epoch).toBe(2);
 
-    // The guest provider adopted the committed authority and re-emitted it
-    // for the app to persist.
     const guestCommit = lastOfType(rejoin.controls, 'authority-committed');
     expect(guestCommit?.epoch).toBe(2);
     expect(guestCommit?.leaderId).toBe(committed?.leaderId);
 
-    // The rejoin lands in the committed game with state intact.
     const rejoinStarted = lastOfType(rejoin.controls, 'game-started');
     expect(rejoinStarted?.epoch).toBe(2);
     expect(rejoin.client?.playerId).toBe('alice');
@@ -798,28 +756,23 @@ describe('BluetoothSessionProvider', () => {
     host.run(() => host.provider.startGame({ gameId: 42 }));
     const started = lastOfType(host.controls, 'game-started');
 
-    // Bob's app dies silently; the host's watchdog clears his seat.
     bus.killSilently('GUEST');
     bus.activate('HOST');
     await vi.advanceTimersByTimeAsync(3200);
 
-    // While Bob is gone, Alice plays a full clue: pick, buzz, let the 20s
-    // window run out, judge herself correct.
     host.run(() => sendAction(host.provider, 'server', {
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'R1', text: 'Q', answer: 'A', value: 200 },
     }));
-    await vi.advanceTimersByTimeAsync(6000); // reading lockout
+    await vi.advanceTimersByTimeAsync(6000);
     expect(host.client?.state?.status).toBe('BUZZ_OPEN');
     host.run(() => sendAction(host.provider, 'server', { type: 'BUZZ' }));
     host.run(() => sendAction(host.provider, 'server', { type: 'LOCK_ANSWER', answer: 'A' }));
-    await vi.advanceTimersByTimeAsync(21000); // buzz window expires
+    await vi.advanceTimersByTimeAsync(21000);
     expect(host.client?.state?.status).toBe('REVEAL');
     host.run(() => sendAction(host.provider, 'server', { type: 'JUDGE_ANSWER', playerId: 'alice', correct: true }));
     expect(host.client?.state?.players['alice']?.score).toBe(200);
 
-    // Bob relaunches and rejoins the same room: the seat reattach must hand
-    // him the judged score, not the world from before he died.
     const rejoin = createPeer('guest', 'GUEST-REJOIN');
     rejoin.run(() => rejoin.provider.joinRoom(142, 'Bob', {
       roomId: started?.roomId as string,
@@ -868,7 +821,6 @@ describe('BluetoothSessionProvider', () => {
 
     const guest = createPeer('guest', 'GUEST');
     guest.run(() => guest.provider.joinRoom(299, 'Bob'));
-    // CoreBluetooth scans for the room's derived service UUID.
     expect(bus.browses).toContainEqual([299]);
 
     const host = createPeer('host', 'HOST-2');

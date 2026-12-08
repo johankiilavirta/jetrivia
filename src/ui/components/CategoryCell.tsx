@@ -3,19 +3,14 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { AutoFitText } from './AutoFitText';
 import { colors, radius, type as typeTokens } from '../theme/tokens';
 
-/** Padding constants exported so Board can compute matching inner dimensions. */
 export const CAT_PAD_X = 3;
 export const CAT_PAD_Y = 4;
 
 interface CategoryCellProps {
   name: string;
-  /** When set, text starts invisible and turns on after this many ms. */
   flashDelay?: number | undefined;
-  /** Pre-computed fit result for equal sizing across all categories. */
   precomputedFit?: { fontSize: number; text: string } | undefined;
-  /** Upper bound for short category labels such as HISTORY date headers. */
   maxFontSize?: number | undefined;
-  /** Fires after the final, explicitly-sized category text has laid out. */
   onFinalTextLayout?: (() => void) | undefined;
 }
 

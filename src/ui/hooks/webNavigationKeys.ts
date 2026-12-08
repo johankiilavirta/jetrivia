@@ -69,7 +69,6 @@ function actionForKey(key: string, actions: WebNavigationKeyActions): KeyAction 
   }
 }
 
-/** Pure key dispatcher for web navigation shortcuts. Returns true if handled. */
 export function handleWebNavigationKeyDown(
   event: WebKeyEventLike,
   actions: WebNavigationKeyActions | null,

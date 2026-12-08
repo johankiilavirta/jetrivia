@@ -14,10 +14,7 @@ public final class BluetoothNetworkModule: Module {
   fileprivate let roomUUIDPrefix = "7D8F2E4D-4C53-4D4F-9D6E-4A7C37A2"
   fileprivate let maximumMessageBytes = 1_048_576
   private let headerBytes = 9
-  /** Safety valve: with app-level throttling in place a peer's queue stays
-   *  tiny; if a future regression floods it again, drop the backlog instead
-   *  of growing without bound (which starves heartbeats and, eventually,
-   *  memory). */
+  /** Past this, drop a peer's backlog instead of letting it grow and starve heartbeats. */
   private let maximumQueuedChunks = 2_048
 
   fileprivate lazy var delegateProxy = BluetoothNetworkDelegate(owner: self)

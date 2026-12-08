@@ -3,9 +3,6 @@ import type { GameData } from './gameLoader';
 let importedGameCount = 0;
 let importedGameLoader: (gameNumber: number) => GameData | null = () => null;
 
-/** Injected by the native question-library module after it restores/imports
- * its file index. Keeping this tiny registry native-free lets loader tests
- * and board utilities run under Node. */
 export function setImportedGameSource(
   gameCount: number,
   loader: (gameNumber: number) => GameData | null,

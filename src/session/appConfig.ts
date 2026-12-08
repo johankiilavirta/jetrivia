@@ -1,9 +1,3 @@
-/**
- * Build-time and runtime configuration for the app shell: EXPO_PUBLIC_* /
- * expo-config `extra` flags and session-provider construction. Connection
- * timing lives in timings.ts.
- */
-
 import Constants from 'expo-constants';
 import { BluetoothSessionProvider } from './bluetoothSessionProvider';
 import { NearbySessionProvider } from './nearbySessionProvider';
@@ -39,19 +33,13 @@ export const UI_LAB = process.env.EXPO_PUBLIC_UI_LAB === 'true' || extra?.uiLab 
 export const UI_LAB_SCREEN = process.env.EXPO_PUBLIC_UI_LAB_SCREEN ?? extra?.uiLabScreen;
 
 export const DEV_ROOM = DEV_ROOM_RAW ? Number(DEV_ROOM_RAW) : null;
-// Auto-start once this many players are in the room (default 1 = solo: drop
-// straight into the game). Set EXPO_PUBLIC_PLAYERS=2 and open a second tab for
-// a multiplayer dev session.
 export const DEV_PLAYERS = DEV_PLAYERS_RAW ? Math.max(1, Number(DEV_PLAYERS_RAW)) : 1;
-// Optional source game number to load for the dev session.
 export const DEV_GAME = DEV_GAME_RAW ? Number(DEV_GAME_RAW) : null;
 export const relayHostFromConfig = process.env.EXPO_PUBLIC_RELAY_HOST ?? extra?.relayHost ?? DEFAULT_RELAY_HOST;
 export const ONLINE_PLAY_ENABLED =
   process.env.EXPO_PUBLIC_ENABLE_ONLINE === '1' ||
   extra?.enableOnline === true;
 
-// Session/snapshot persistence and auto-rejoin are disabled in dev
-// auto-start mode — the fixed DEV_ROOM flow owns the lifecycle there.
 export const PERSISTENCE_ENABLED = DEV_ROOM == null;
 
 export function randomPlayerName(): string {

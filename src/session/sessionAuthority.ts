@@ -69,14 +69,10 @@ export function authorityFromMessage(msg: Record<string, unknown>): SessionAutho
     : null;
 }
 
-/** Narrow any object carrying an authority triple (e.g. a SavedSession)
- *  to just that triple, so extra fields never ride along on the wire. */
 export function pickAuthority(session: SessionAuthority): SessionAuthority {
   return { roomId: session.roomId, epoch: session.epoch, leaderId: session.leaderId };
 }
 
-/** host-liveness (guest watching the host) and guest-liveness (host
- *  watching the guest) both carry a missed/dead/connected state. */
 export function isMissedLiveness(msg: Record<string, unknown>): boolean {
   return msg.state === 'missed' || msg.state === 'dead';
 }

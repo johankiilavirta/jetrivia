@@ -15,12 +15,6 @@ export interface VisibleGameState {
   remoteAnimationClueId: number | null;
 }
 
-/**
- * Reconciles incoming authoritative `GameState` snapshots into the visible
- * game state, driving cinematic fade-to-black transitions into Final Wager
- * and Final Answer plus the brief grace window for measuring a remote
- * player's selected cell rect.
- */
 export function useVisibleGameState({
   incomingState,
   selectedCellRef,
@@ -56,9 +50,6 @@ export function useVisibleGameState({
     const transition = classifyFinalTransition(current, incoming, fjFadeActiveRef.current);
 
     if (transition === 'hold' && current) {
-      // While a fade is already running, don't restart it — just keep the
-      // frozen screen's scores current; the running fade swaps to
-      // latestStateRef when it lands.
       const tempState = { ...current, players: incoming.players };
       currentVisibleStateRef.current = tempState;
       setGameState(tempState);
@@ -86,8 +77,6 @@ export function useVisibleGameState({
         }).start();
       });
 
-      // Keep the old screen visible during the fade, but with the new
-      // scores so the +/- animation plays over it.
       const tempState = { ...current!, players: incoming.players };
       currentVisibleStateRef.current = tempState;
       setGameState(tempState);

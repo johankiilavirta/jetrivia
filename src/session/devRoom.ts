@@ -1,10 +1,3 @@
-/**
- * Development shortcut (EXPO_PUBLIC_ROOM, used by `npm run solo` and
- * scripts/test-ios.ts): join a fixed online room, create it at that code if
- * it doesn't exist yet, and start the game once enough players are in and
- * this device is the host. Never persisted.
- */
-
 import { createClient } from '../engine/client';
 import type { GameData } from '../data/gameLoader';
 import type { SessionProvider } from './sessionProvider';
@@ -21,9 +14,7 @@ export interface SessionDevRoomOptions {
   buzzPenaltyEnabled: boolean;
 }
 
-/** The slice of `SessionController` the dev room may touch. */
 export interface DevRoomHost {
-  /** False once a newer attempt or `dispose()` superseded this one. */
   isCurrent: () => boolean;
   myPeerId: () => string | null;
   setMyPeerId: (peerId: string) => void;
@@ -67,8 +58,6 @@ export function runDevRoom(
         break;
       case 'room-error':
         if (msg.message === 'Room not found') {
-          // Recreate the room at the same fixed code so a second tab
-          // (EXPO_PUBLIC_PLAYERS=2) can deterministically join it.
           transport.createRoom(options.playerName, options.roomCode);
         } else {
           host.setLobbyError(msg.message as string);

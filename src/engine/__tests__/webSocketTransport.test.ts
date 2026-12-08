@@ -103,7 +103,7 @@ describe('WebSocketTransport', () => {
     expect(disconnects).toEqual([]);
 
     ws.onclose?.({ code: 1006 });
-    ws.onclose?.({ code: 1006 }); // deduplicated
+    ws.onclose?.({ code: 1006 });
     expect(errors).toEqual(['Connection to relay lost']);
     expect(disconnects).toEqual(['server']);
     expect(transport.isClosed).toBe(true);

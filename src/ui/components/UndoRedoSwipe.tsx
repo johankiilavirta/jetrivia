@@ -59,8 +59,6 @@ export function UndoRedoSwipe({
         onMoveShouldSetPanResponder: (_e, g) => {
           const dominated = Math.abs(g.dx) > 15 && Math.abs(g.dx) > Math.abs(g.dy) * 2;
           if (!dominated) return false;
-          // Swipe right pulls undo in from the left edge (like iOS back);
-          // swipe left pulls redo in from the right edge.
           if (g.dx > 0 && !canUndoRef.current) return false;
           if (g.dx < 0 && !canRedoRef.current) return false;
           return true;
@@ -109,7 +107,6 @@ export function UndoRedoSwipe({
     [dragX, springBack],
   );
 
-  // Undo icon: starts off-screen left, slides in when swiping right
   const undoTranslateX = dragX.interpolate({
     inputRange: [0, COMMIT_DISTANCE],
     outputRange: [-(ICON_SIZE + 20), 0],
@@ -121,7 +118,6 @@ export function UndoRedoSwipe({
     extrapolate: 'clamp',
   });
 
-  // Redo icon: starts off-screen right, slides in when swiping left
   const redoTranslateX = dragX.interpolate({
     inputRange: [-COMMIT_DISTANCE, 0],
     outputRange: [0, ICON_SIZE + 20],
@@ -166,7 +162,6 @@ export function UndoRedoSwipe({
   );
 }
 
-/** Stroke-built chevron matching the judgement tray's glyph style. */
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
   return (
     <View
@@ -206,7 +201,6 @@ const styles = StyleSheet.create({
   glyphFlipped: {
     transform: [{ scaleX: -1 }],
   },
-  // Same stroke treatment as the judgement tray's ✕/✓ marks.
   chevStroke: {
     position: 'absolute',
     width: 14,

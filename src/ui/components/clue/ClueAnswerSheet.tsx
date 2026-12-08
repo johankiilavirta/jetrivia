@@ -5,8 +5,6 @@ import { NumberKeyboard } from '../NumberKeyboard';
 import { colors, type as typeTokens } from '../../theme/tokens';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from './layout';
 
-/** Rounded top corners on the answer sheet — the same slid-up-from-below
- *  treatment as the judgement tray's tab. */
 const SHEET_RADIUS = 18;
 
 export interface ClueAnswerSheetProps {
@@ -34,11 +32,9 @@ export interface ClueAnswerSheetProps {
 }
 
 /**
- * Floating bottom answer/wager console for `ClueScreen`.
- *
- * Gesture ownership (swipe-down-to-lock, skip, summon) and all slide/drag
- * `Animated.Value`s stay in `ClueScreen`'s single screen-level `PanResponder`
- * so gestures never fight and the clue rise stays locked to the sheet slide.
+ * The answer/wager sheet. Its gestures and animated values live in ClueScreen's
+ * single screen-level PanResponder, so gestures never fight and the clue's rise
+ * stays locked to the sheet's slide.
  */
 export function ClueAnswerSheet({
   answer,
@@ -63,7 +59,6 @@ export function ClueAnswerSheet({
   dragFade,
   onSheetLayout,
 }: ClueAnswerSheetProps) {
-  // Hard on/off caret blink next to the typed answer, broadcast style.
   const caretBlink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     caretBlink.setValue(1);
@@ -80,12 +75,9 @@ export function ClueAnswerSheet({
   const inputRef = useRef({ answer, onAnswerChange, keyboardType, maxInputValue });
   inputRef.current = { answer, onAnswerChange, keyboardType, maxInputValue };
 
-  // Stable key callbacks (latest-ref pattern), so the memoized AnswerKeyboard's
-  // 30 keys never re-render while typing.
   const insertChar = useCallback((ch: string) => {
     const s = inputRef.current;
     let next = (s.answer ?? '') + ch;
-    // For number fields: strip leading zeros and clamp to max value.
     if (s.keyboardType === 'number') {
       next = next.replace(/^0+/, '');
       if (s.maxInputValue != null && next.length > 0) {
@@ -187,8 +179,6 @@ const styles = StyleSheet.create({
   answerPlaceholder: {
     color: 'rgba(255,255,255,0.35)',
   },
-  // Full-width carrier for the slide animation; the sheet centers inside
-  // it and touches beside the sheet fall through.
   sheetWrap: {
     position: 'absolute',
     left: 0,
@@ -196,10 +186,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
   },
-  // One surface in the judgement tray's recessed blue — the slid-up-from-
-  // below layer of the design language. Sits on the card's horizontal
-  // rails, at least SHEET_MIN_HEIGHT_PCT of the screen tall (set inline),
-  // growing if the keys need more room.
   sheet: {
     width: `${SHEET_WIDTH_PCT * 100}%`,
     backgroundColor: colors.cellRecessed,
@@ -207,16 +193,12 @@ const styles = StyleSheet.create({
     borderTopRightRadius: SHEET_RADIUS,
     overflow: 'hidden',
   },
-  // Final Wager: the sheet trades its recessed navy for the round's
-  // recessed charcoal, matching the score bugs and judging tabs.
   sheetFinal: {
     backgroundColor: colors.cellFinalRecessed,
   },
   sheetInner: {
     flex: 1,
   },
-  // The typed answer sits at the top of the sheet; the lights strip rides
-  // up to underline it (the bottom padding is that strip's landing band).
   answerZone: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -233,16 +215,12 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: colors.categoryText,
   },
-  // Gold caret — the score widget's value color, blinking where the next
-  // character lands.
   caret: {
     width: 3,
     height: 26,
     borderRadius: 1.5,
     backgroundColor: colors.gold,
   },
-  // The deck takes all the height left under the answer; the keyboard's
-  // rows stretch to share it, so a taller sheet means bigger keys.
   keyDeck: {
     flex: 1,
     alignItems: 'center',

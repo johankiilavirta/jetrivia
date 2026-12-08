@@ -1,10 +1,3 @@
-/**
- * Full-screen settings overlay shared by the main menu, lobby, and in-game
- * settings. A dark gradient grows from the bottom, then the content fades
- * in; closing reverses both. Swiping left, right, or down dismisses it, with
- * a chevron that follows the drag.
- */
-
 import {
   forwardRef,
   useCallback,
@@ -27,10 +20,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { colors } from '../theme/tokens';
 
-/** Drag distance (px) that commits a dismiss swipe. */
-const DISMISS_DISTANCE = 60;
-/** Release velocity (px/ms) that commits a dismiss swipe. */
-const DISMISS_VELOCITY = 0.7;
+const DISMISS_DISTANCE_PX = 60;
+const DISMISS_VELOCITY_PX_PER_MS = 0.7;
 
 export interface SettingsOverlayHandle {
   close: () => void;
@@ -38,9 +29,7 @@ export interface SettingsOverlayHandle {
 
 interface SettingsOverlayProps {
   editing?: boolean;
-  /** Runs once the close animation has finished. */
   onClosed: () => void;
-  /** Runs as closing starts, e.g. to drop a keyboard sheet. */
   onCloseStart?: (() => void) | undefined;
   /** Return false while a downward swipe should not dismiss, such as when
    *  nested scroll content is not at its top edge. */
@@ -49,7 +38,6 @@ interface SettingsOverlayProps {
    *  the whole drag. For content with its own swipe controls, so a nested
    *  ScrollView cannot take the gesture back mid-drag. */
   claimSwipes?: boolean | undefined;
-  /** The settings content; it fades in and can be swiped away. */
   children: ReactNode;
   /** Rendered after the swipeable layer and outside its gestures, e.g. a
    *  keyboard sheet whose own downward swipes must not dismiss settings. */
@@ -70,8 +58,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const axisRef = useRef<Axis | null>(null);
     const closingRef = useRef(false);
 
-    // Callers pass fresh callbacks each render; read the latest through refs
-    // so the gesture handler and close() stay stable.
     const onClosedRef = useRef(onClosed);
     onClosedRef.current = onClosed;
     const onCloseStartRef = useRef(onCloseStart);
@@ -79,7 +65,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const canSwipeDownRef = useRef(canSwipeDown);
     canSwipeDownRef.current = canSwipeDown;
 
-    // ── Open on mount: gradient grows, then content fades in ───────────────
     useEffect(() => {
       const frame = requestAnimationFrame(() => {
         Animated.timing(gradientH, {
@@ -100,7 +85,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       return () => cancelAnimationFrame(frame);
     }, [contentOpacity, gradientH, mountHeight]);
 
-    // ── Close: content fades out, then the gradient shrinks ────────────────
     const close = useCallback(() => {
       if (closingRef.current) return;
       closingRef.current = true;
@@ -135,7 +119,6 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     });
     useImperativeHandle(ref, () => ({ close }), [close]);
 
-    // ── Swipe to dismiss ────────────────────────────────────────────────────
     const panResponder = useMemo(() => {
       const wantsGesture = (_e: unknown, g: PanResponderGestureState) => {
         const isDown =
@@ -172,9 +155,9 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         onPanResponderRelease: (_e, g) => {
           const committed =
             (axisRef.current === 'horizontal' &&
-              (Math.abs(g.dx) > DISMISS_DISTANCE || Math.abs(g.vx) > DISMISS_VELOCITY)) ||
+              (Math.abs(g.dx) > DISMISS_DISTANCE_PX || Math.abs(g.vx) > DISMISS_VELOCITY_PX_PER_MS)) ||
             (axisRef.current === 'vertical' &&
-              (g.dy > DISMISS_DISTANCE || g.vy > DISMISS_VELOCITY));
+              (g.dy > DISMISS_DISTANCE_PX || g.vy > DISMISS_VELOCITY_PX_PER_MS));
           reset();
           if (committed) close();
         },
@@ -183,42 +166,35 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     }, [claimSwipes, close, dragX, dragY]);
 
     const chevrons = useMemo(() => ({
-      leftOpacity: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' }),
-      leftTransX: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE, 0], outputRange: [0, 68], extrapolate: 'clamp' }),
-      rightOpacity: dragX.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
-      rightTransX: dragX.interpolate({ inputRange: [0, DISMISS_DISTANCE], outputRange: [-68, 0], extrapolate: 'clamp' }),
-      downOpacity: dragY.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
-      downTransY: dragY.interpolate({ inputRange: [0, DISMISS_DISTANCE], outputRange: [-68, 0], extrapolate: 'clamp' }),
+      leftOpacity: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE_PX, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' }),
+      leftTransX: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE_PX, 0], outputRange: [0, 68], extrapolate: 'clamp' }),
+      rightOpacity: dragX.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE_PX], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
+      rightTransX: dragX.interpolate({ inputRange: [0, DISMISS_DISTANCE_PX], outputRange: [-68, 0], extrapolate: 'clamp' }),
+      downOpacity: dragY.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE_PX], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
+      downTransY: dragY.interpolate({ inputRange: [0, DISMISS_DISTANCE_PX], outputRange: [-68, 0], extrapolate: 'clamp' }),
     }), [dragX, dragY]);
 
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        {/* Phase 1: dark gradient grows upward from the very bottom */}
         <Animated.View pointerEvents="none" style={[styles.gradientWrap, { height: gradientH }]}>
-          {/* Soft fade at the leading (top) edge */}
           <LinearGradient
             colors={[colors.backgroundTransparent, colors.background]}
             style={styles.gradientEdge}
             pointerEvents="none"
           />
-          {/* Solid fill behind the fade so the screen is fully covered */}
           <View style={styles.gradientSolid} />
         </Animated.View>
 
-        {/* Phase 2: content fades in once the gradient covers the screen */}
         <Animated.View
           style={[StyleSheet.absoluteFill, { opacity: contentOpacity }]}
           {...panResponder.panHandlers}
         >
-          {/* Drag left → ">" on the right */}
           <Animated.View pointerEvents="none" style={[styles.chevIcon, styles.chevIconRight, { opacity: chevrons.leftOpacity, transform: [{ translateX: chevrons.leftTransX }] }]}>
             <Chevron />
           </Animated.View>
-          {/* Drag right → "<" on the left */}
           <Animated.View pointerEvents="none" style={[styles.chevIcon, styles.chevIconLeft, { opacity: chevrons.rightOpacity, transform: [{ translateX: chevrons.rightTransX }] }]}>
             <Chevron style={styles.chevFlipped} />
           </Animated.View>
-          {/* Drag down → "v" at the top */}
           <Animated.View pointerEvents="none" style={[styles.chevIconTop, { opacity: chevrons.downOpacity, transform: [{ translateY: chevrons.downTransY }] }]}>
             <Chevron style={styles.chevDown} />
           </Animated.View>

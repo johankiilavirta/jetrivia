@@ -30,8 +30,6 @@ export function verticalClueGesture(
   return options.canSummon ? 'summon' : null;
 }
 
-/** Skip is distance-only and commits on release. Opening the keyboard at any
- *  point invalidates even a fully pulled skip signal. */
 export function shouldCommitSkip(
   distance: number,
   keyboardVisible = false,

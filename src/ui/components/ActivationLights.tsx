@@ -6,13 +6,13 @@ import {
   HOLD_MS,
   LIGHT_COUNT,
   LIGHTS_REST_BOTTOM,
+  LIGHTS_WIDTH_PCT,
   OFF_OPACITY,
 } from './activationLightsMetrics';
 
 export { LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from './activationLightsMetrics';
 
 interface ActivationLightsProps {
-  /** The light configurations, or null/undefined to fade out. */
   lights?: {
     deadline: number;
     durationMs: number;
@@ -20,16 +20,6 @@ interface ActivationLightsProps {
   } | null | undefined;
 }
 
-/**
- * The board's activation lights, doubling as the answer timer: a row
- * of electric-blue rectangular LED bars glued tightly under the clue card.
- * When the buzzers open they pop at the broadcast cadence for a second, hold
- * steady, then extinguish linearly from the outermost pair inward until time
- * is up.
- *
- * Memoized: the 171-lamp subtree renders only when the window prop's
- * identity changes (the parent keeps it stable across unrelated renders).
- */
 export const ActivationLights = memo(function ActivationLights({ lights }: ActivationLightsProps) {
   const [activeLights, setActiveLights] = useState<NonNullable<ActivationLightsProps['lights']>>(() => {
     return lights ?? { deadline: 0, durationMs: 1, flash: false };
@@ -38,7 +28,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
   const overallOpacity = useRef(new Animated.Value(lights ? 1 : 0)).current;
 
   const glow = useRef(new Animated.Value(lights?.flash ? OFF_OPACITY : 1)).current;
-  /** Fraction of the window elapsed, 0 → 1, advanced linearly to `deadline`. */
   const progress = useRef(new Animated.Value(0)).current;
 
   // Compare the window by value, not object identity: parents rebuild the
@@ -49,7 +38,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
   if (lightsKey !== prevLightsKeyRef.current) {
     if (lights) {
       setActiveLights(lights);
-      // Synchronously reset animated values before React commits the first frame to the screen!
       progress.setValue(0);
       glow.setValue(1);
       overallOpacity.stopAnimation();
@@ -75,7 +63,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
       // exactly at the deadline rather than a hold-length late.
       const remaining = Math.max(0, deadline - Date.now());
       
-      // Start exactly at rangeStart so no lights snap off instantly if there was network delay!
       const rangeStart = Math.min(0.9, (flash ? FLASH_MS : HOLD_MS) / durationMs);
       progress.setValue(rangeStart);
       
@@ -88,8 +75,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
       drain.start();
     };
 
-    // Hard-cut to fully lit. Keep the old hold length so the onset changes
-    // without shortening the answer timer's visible countdown.
     glow.setValue(1);
     const arm = Animated.delay(flash ? FLASH_MS : HOLD_MS);
 
@@ -112,7 +97,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
     const rangeStart = Math.min(0.9, (flash ? FLASH_MS : HOLD_MS) / durationMs);
     const rangeLen = 1 - rangeStart;
     
-    // Create exactly `tiers` animated nodes (one for each distance from the edge)
     return Array.from({ length: tiers }, (_, d) => {
       const threshold = rangeStart + (d + 1) * (rangeLen / tiers);
       const fadeStart = Math.max(0, threshold - rangeLen / tiers);
@@ -148,18 +132,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   row: {
-    width: '86.4%', // LIGHTS_WIDTH_PCT
+    width: `${LIGHTS_WIDTH_PCT * 100}%`,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   light: {
-    width: 2, // 2px square blocks
+    width: 2,
     height: 2,
-    borderRadius: 0, // perfectly square like in the gif
-    backgroundColor: '#FFFFFF', // The physical LED color when lit
-    shadowColor: '#0088FF', // electric blue glow
+    borderRadius: 0,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0088FF',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 1,
-    shadowRadius: 3, // glowing halo effect
+    shadowRadius: 3,
   },
 });

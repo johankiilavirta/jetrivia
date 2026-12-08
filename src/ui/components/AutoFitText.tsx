@@ -3,15 +3,9 @@ import { LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-nativ
 import type { TextStyle, StyleProp } from 'react-native';
 
 /**
- * Text that sizes itself to fill its box as large as possible, choosing the
- * line breaks that maximize the font size.
- *
- * `adjustsFontSizeToFit` is unsupported on react-native-web and greedy-wraps
- * anyway, so a long category like "OSCAR-WINNING SONGS" ends up needlessly
- * small. Here we measure the words with a canvas, try every line count from 1
- * to `maxLines`, balance the words across the lines (minimize the widest line),
- * and pick whichever count yields the biggest font that still fits width AND
- * height. Web-exact; on native (no canvas) we fall back to adjustsFontSizeToFit.
+ * Text that fills its box at the largest font, choosing line breaks to match.
+ * react-native-web lacks adjustsFontSizeToFit, so on web the words are measured
+ * with a canvas and balanced across 1..maxLines lines.
  */
 
 interface AutoFitTextProps {
@@ -19,10 +13,7 @@ interface AutoFitTextProps {
   maxLines?: number;
   min?: number;
   max?: number;
-  /** Horizontal squeeze applied to the visible text (e.g. scaleX 0.85), so we
-   *  budget that much more layout width. */
   widthScale?: number;
-  /** Line box height as a multiple of font size (kept in sync with lineHeight). */
   lineHeightRatio?: number;
   style?: StyleProp<TextStyle>;
 }
@@ -37,7 +28,6 @@ function getCtx(): CanvasRenderingContext2D | null {
   return sharedCtx;
 }
 
-/** Split words into ≤ L contiguous lines minimizing the widest line. */
 function balance(wordW: number[], spaceW: number, L: number): { groups: [number, number][]; maxWidth: number } {
   const n = wordW.length;
   const maxWord = Math.max(...wordW);
@@ -91,6 +81,8 @@ function balance(wordW: number[], spaceW: number, L: number): { groups: [number,
   return { groups, maxWidth: Math.max(...groups.map(width)) };
 }
 
+export const MIN_GAIN_TO_CHANGE_LINE_COUNT = 1.06;
+
 export function fit(
   text: string,
   boxW: number,
@@ -109,17 +101,12 @@ export function fit(
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length === 0) return { fontSize: min, text };
 
-  const R = 100; // reference size — widths scale linearly with font size
-  ctx.font = `${weight} ${R}px ${family}`;
+  const REFERENCE_FONT_SIZE = 100;
+  ctx.font = `${weight} ${REFERENCE_FONT_SIZE}px ${family}`;
   const wordW = words.map(w => ctx.measureText(w).width);
   const spaceW = ctx.measureText(' ').width;
-  // scaleX is a visual transform applied after text layout. It does not make
-  // the native line box wider, so wrapping must fit the actual box width.
   const widthBudget = boxW;
 
-  // Categories read like the broadcast: fill most of the WIDTH, with height
-  // only as a safety clamp (leave a little margin on each so text never touches
-  // the cell edges or overflows).
   const WIDTH_FILL = 0.92;
   const HEIGHT_FILL = 0.88;
 
@@ -128,12 +115,10 @@ export function fit(
   for (let L = 1; L <= maxL; L++) {
     const { groups, maxWidth } = balance(wordW, spaceW, L);
     const nLines = groups.length;
-    const byWidth = (WIDTH_FILL * widthBudget * R) / maxWidth;
+    const byWidth = (WIDTH_FILL * widthBudget * REFERENCE_FONT_SIZE) / maxWidth;
     const byHeight = (HEIGHT_FILL * boxH) / (nLines * lineHeightRatio);
     const fontSize = Math.min(byWidth, byHeight, max);
-    // Prefer this line count only if it's meaningfully bigger — avoids awkward
-    // extra breaks (a lonely trailing word) for a hair more size.
-    if (!best || fontSize > best.fontSize * 1.06) {
+    if (!best || fontSize > best.fontSize * MIN_GAIN_TO_CHANGE_LINE_COUNT) {
       best = {
         fontSize,
         lines: nLines,
@@ -186,7 +171,6 @@ export function AutoFitText({
             {result.text}
           </Text>
         ) : (
-          // Native fallback (no canvas): adjustsFontSizeToFit works there.
           <Text style={[style, { fontSize: max }]} numberOfLines={maxLines} adjustsFontSizeToFit allowFontScaling={false}>
             {children}
           </Text>

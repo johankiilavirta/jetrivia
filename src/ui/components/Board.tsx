@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
-import { fit as computeFit } from './AutoFitText';
+import { fit as computeFit, MIN_GAIN_TO_CHANGE_LINE_COUNT } from './AutoFitText';
 import { BoardCell, type CellRect } from './BoardCell';
 import { CategoryCell, CAT_PAD_X, CAT_PAD_Y } from './CategoryCell';
 import { sanitizeText } from '../../engine/sanitizeText';
@@ -14,18 +14,8 @@ interface BoardProps {
   onSelectClue?: ((clueId: number, rect: CellRect) => void) | undefined;
   onCellRect?: ((clueId: number, rect: CellRect) => void) | undefined;
   onSkipClue?: ((clueId: number) => void) | undefined;
-  /**
-   * Increments to 1 the first time Round Two starts, triggering the
-   * board-intro flash sequence. 0 (default) = no animation.
-   */
   boardAnimKey?: number | undefined;
-  /**
-   * Fires once the measurement-driven font sizing has settled (value font
-   * size and category fits computed) — the board is fully formed and safe
-   * to reveal.
-   */
   onReady?: (() => void) | undefined;
-  /** Optional cap for category text; useful for short labels like dates. */
   categoryMaxFontSize?: number | undefined;
 }
 
@@ -99,9 +89,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
   const baseValue = categories.find(c => c.clues.length > 0)?.clues[0]?.value ?? 200;
   const [boardSize, setBoardSize] = useState<{ w: number; h: number } | null>(null);
   const [probe, setProbe] = useState<{ w: number; h: number } | null>(null);
-  // Native fallback: measured single-word widths at PROBE_FONT. Explicit word
-  // measurements let us choose safe line breaks instead of splitting a long
-  // word when React Native lays out the final category text.
   const [wordProbes, setWordProbes] = useState<Record<string, number>>({});
   const [spaceProbe, setSpaceProbe] = useState<number | null>(null);
   const [, setFinalLayoutRevision] = useState(0);
@@ -149,7 +136,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       }
     }
     return delays;
-  // colCount included: if it changes (board swap), recompute delays for new size.
   }, [boardAnimKey, colCount]);
 
   let valueFontSize: number | undefined;
@@ -163,10 +149,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
     valueFontSize = Math.max(8, Math.min(fByWidth, fByHeight) * VALUE_FILL);
   }
 
-  // Equal category text sizing: compute fits for every category, take the
-  // minimum font size, then re-fit each at that shared ceiling so line breaks
-  // are optimised for the final size. Mirrors the broadcast where all headers
-  // sit at the same visual weight.
   const categoryFits = useMemo(() => {
     if (!boardSize) return null;
     const cellW = (boardSize.w - (colCount - 1) * grid.lineWidth) / colCount;
@@ -182,7 +164,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       return names.map(() => ({ fontSize: categoryMaxFontSize, text: '' }));
     }
 
-    // --- Web path: canvas measurement with balanced line breaks ---
     const webFits = nonEmptyNames.map(n =>
       computeFit(n, innerW, innerH, typeTokens.board, '400', 0.85, 1.28, 3, 8, categoryMaxFontSize),
     );
@@ -193,13 +174,11 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
       );
     }
 
-    // --- Native fallback: derive sizing and line breaks from word probes ---
     const allWords = categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean));
     if (spaceProbe == null || !allWords.every(word => wordProbes[word] != null)) return null;
 
     const WIDTH_FILL = 0.92;
     const HEIGHT_FILL = 0.88;
-    // scaleX is applied after layout; wrapping still has to fit the real cell.
     const widthBudget = innerW;
 
     const nativeFit = (name: string, maxFont: number) => {
@@ -211,7 +190,7 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         const byWidth = (WIDTH_FILL * widthBudget * PROBE_FONT) / layout.maxWidth;
         const byHeight = (HEIGHT_FILL * innerH) / (layout.groups.length * 1.28);
         const fontSize = Math.min(byWidth, byHeight, maxFont);
-        if (!best || fontSize > best.fontSize * 1.06) {
+        if (!best || fontSize > best.fontSize * MIN_GAIN_TO_CHANGE_LINE_COUNT) {
           best = {
             fontSize,
             text: layout.groups
@@ -308,8 +287,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         $1000
       </Text>
 
-      {/* Word probes: measure each token at PROBE_FONT so native layout can
-          choose explicit word boundaries for up to three lines. */}
       {Array.from(new Set(categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean)))).map(word => (
         <Text
           key={`word-probe-${word}`}

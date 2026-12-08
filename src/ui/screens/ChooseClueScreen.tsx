@@ -10,23 +10,16 @@ import { colors } from '../theme/tokens';
 
 interface ChooseClueScreenProps {
   state: GameState;
-  /** Which player this device belongs to. */
   localPlayerId: string;
   board: BoardDefinition;
   onSelectClue?: ((clueId: number, rect: CellRect) => void) | undefined;
   onCellRect?: ((clueId: number, rect: CellRect) => void) | undefined;
   onSkipClue?: ((clueId: number) => void) | undefined;
-  /** Id of a player who has disconnected. */
   disconnectedPlayerId?: string | null;
-  /** Id of the device waiting to promote to host. */
   promotingPlayerId?: string | null;
-  /** Recovery keeps the board visible but blocks new board actions. */
   recovering?: boolean;
-  /** Passed through to Board to trigger the DJ board-intro flash. */
   boardAnimKey?: number | undefined;
-  /** Fired after the board has reported ready and the screen reveal completes. */
   onBoardVisible?: (() => void) | undefined;
-  /** Highlights the player whose answer is being judged. */
   judgingPlayerId?: string | null | undefined;
   animationsEnabled?: boolean;
 }
@@ -46,13 +39,9 @@ export function ChooseClueScreen({
   judgingPlayerId,
   animationsEnabled = true,
 }: ChooseClueScreenProps) {
-  // null currentTurnPlayerId means anyone may pick the first clue.
   const locked =
     recovering || (state.currentTurnPlayerId !== null && state.currentTurnPlayerId !== localPlayerId);
 
-  // Final Wager (the sentinel clue id) is nobody's turn — everyone
-  // wagers and answers at once — so the turn indicator goes dark and the
-  // score bugs trade their navy for the final round's charcoal.
   const isFinalWager = state.activeClue?.id === -1;
 
   // The FJ backdrop above always leaves the bar's strip open; the bar itself
@@ -137,9 +126,6 @@ export function ChooseClueScreen({
                 }),
               },
             ],
-            // The slide alone can leave the blocks' top edge peeking on
-            // devices with a bottom inset (nothing clips the bar), so it
-            // fades out in lockstep — hidden means invisible.
             opacity: barSlide.interpolate({
               inputRange: [0, 1],
               outputRange: [1, 0],
@@ -176,11 +162,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
-    // The board occupies exactly the clue card's footprint, so the card
-    // expands over it edge-for-edge: same 5% side / 2% top insets, and
-    // the gap below the board puts its bottom edge where the card's
-    // bottom edge lands (bar inset + card bottom margin, minus the bar
-    // itself).
     paddingTop: '2%',
     paddingBottom: 8,
     gap: PLAYER_BAR_HEIGHT + CARD_BOTTOM_MARGIN - (8 + PLAYER_BLOCK_HEIGHT),
@@ -189,8 +170,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginHorizontal: CARD_H_PAD,
   },
-  // The score bugs sit on their own, wider 2% rails (the judgement tray
-  // aligns to these), independent of the board/card inset.
   playerBarWrap: {
     paddingHorizontal: '2%',
   },

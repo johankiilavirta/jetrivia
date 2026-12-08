@@ -1,16 +1,7 @@
-/**
- * Mock clue content for the 6-column demo board.
- *
- * Indexed by clue id (column-major, see `clueIdAt` in board.ts). In the next
- * milestone this content comes from whoever hosts the game; `GameState` only
- * ever carries the single active clue.
- */
-
 import type { ClueContent } from '../../data/boardTypes';
 import { demoBoard } from './board';
 
 const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
-  // POTENT POTABLES (col 0)
   0: {
     text: 'Worm salt & lime often accompany this agave spirit, Mexico\u2019s most famous export',
     answer: 'What is tequila?',
@@ -32,7 +23,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'What is Chartreuse?',
   },
 
-  // WORLD CAPITALS (col 1)
   5: {
     text: 'You can see its City of Light from atop the Eiffel Tower',
     answer: 'What is Paris?',
@@ -54,7 +44,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'What is Astana?',
   },
 
-  // BEFORE & AFTER (col 2)
   10: {
     text: 'Fairy-tale heroine with 7 dwarfs who lives at 1600 Pennsylvania Avenue',
     answer: 'What is Snow White House?',
@@ -76,7 +65,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'What is Sherlock Holmes on the Range?',
   },
 
-  // SCIENCE FICTION (col 3)
   15: {
     text: '\u201cMay the Force be with you\u201d comes from this 1977 space opera',
     answer: 'What is Star Wars?',
@@ -98,7 +86,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'Who is William Gibson?',
   },
 
-  // 4-LETTER WORDS (col 4)
   20: {
     text: 'To strike a ball with your foot, or what a mule might give you',
     answer: 'What is kick?',
@@ -120,7 +107,6 @@ const CLUE_TEXT: Record<number, { text: string; answer: string }> = {
     answer: 'What is rain?',
   },
 
-  // MOVIE QUOTES (col 5)
   25: {
     text: 'In 1939, Dorothy says there is no place like this',
     answer: 'What is home?',

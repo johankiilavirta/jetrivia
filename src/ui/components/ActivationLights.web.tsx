@@ -11,7 +11,6 @@ import {
 export { LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from './activationLightsMetrics';
 
 interface ActivationLightsProps {
-  /** The light configurations, or null/undefined to fade out. */
   lights?: {
     deadline: number;
     durationMs: number;
@@ -32,8 +31,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
   const bandRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
 
-  // The window is compared by value: parents rebuild the prop object, and
-  // rescheduling on a phantom "new window" would restart the pop.
   const lightsKey = lights ? `${lights.deadline}/${lights.durationMs}/${lights.flash}` : null;
   const lightsRef = useRef(lights);
   lightsRef.current = lights;
@@ -54,20 +51,14 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
     band.style.transition = 'none';
     band.style.opacity = '1';
 
-    // Hard-cut to fully lit on the activation frame.
     row.style.transition = 'none';
     row.style.opacity = '1';
 
-    // Reset every lamp to lit with no transition, then flush once.
     const lamps = row.children as HTMLCollectionOf<HTMLElement>;
     for (let i = 0; i < lamps.length; i++) {
       lamps[i]!.style.transition = 'none';
       lamps[i]!.style.opacity = '1';
     }
-    // The drain, all scheduled now: the countdown range begins where the
-    // hold ends, lamps extinguish outermost pair first with one
-    // tier-length linear fade each, and the center pair dies exactly at
-    // the deadline — the same math the native driver runs frame by frame.
     const holdMs = flash ? FLASH_MS : HOLD_MS;
     const drainMs = Math.max(0, deadline - Date.now() - holdMs);
     const tiers = Math.ceil(LIGHT_COUNT / 2);
@@ -110,8 +101,8 @@ const rowStyle: React.CSSProperties = {
 };
 
 const lampStyle: React.CSSProperties = {
-  width: 2, // 2px square blocks
+  width: 2,
   height: 2,
-  backgroundColor: '#FFFFFF', // The physical LED color when lit
-  boxShadow: '0 0 3px #0088FF', // electric blue glowing halo
+  backgroundColor: '#FFFFFF',
+  boxShadow: '0 0 3px #0088FF',
 };

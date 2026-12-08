@@ -3,12 +3,11 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'r
 import { AutoFitText } from './AutoFitText';
 import type { Player } from '../../engine/types';
 import { colors, type as typeTokens } from '../theme/tokens';
+import { KEYBOARD_EXIT_MS } from './clue/layout';
 import { PLAYER_BLOCK_HEIGHT, sortLocalFirst } from './PlayerHeader';
 
-/** Extra headroom above the tab so the spring's overshoot isn't clipped. */
 const OVERSHOOT_ROOM = 12;
 
-/** One answer awaiting a verdict, aligned over its player's score bug. */
 export interface JudgementStand {
   playerId: string;
   answer: string;
@@ -16,28 +15,13 @@ export interface JudgementStand {
 
 interface JudgementTrayProps {
   players: Player[];
-  /** Local player shown first — must match the score bar's ordering. */
   localPlayerId?: string | undefined;
-  /** The answers on the stand. Normal play has one; Final Wager shows
-   *  everyone's at once, judged in any order. */
   stands: JudgementStand[];
   onJudge: (playerId: string, correct: boolean, penalty?: boolean) => void;
   hasMoreToJudge: boolean;
-  /** Final Wager: the tab swaps its recessed navy for charcoal. */
   finalWager?: boolean;
 }
 
-/**
- * The judging control: recessed tabs that slide up from behind the judged
- * players' score bugs — same height as the bug, a step darker than cell blue,
- * rounded top corners, no borders. Sitting on the player's own bug is the
- * attribution; either player can tap ✕, ✓, or the gray horizontal line (no
- * penalty). A verdict that leaves more judging to do slides its tab down
- * before committing; the last verdict commits immediately.
- *
- * Each tab is keyed by its player's id so a newly arriving answer replays
- * the rise with fresh state.
- */
 export function JudgementTray({
   players,
   localPlayerId,
@@ -55,16 +39,12 @@ export function JudgementTray({
             key={player.id}
             playerName={player.name}
             stand={stand}
-            // With several answers up, every verdict leaves more judging to
-            // do, so all verdicts slide out; solo tabs keep the old behavior
-            // (correct commits instantly, incorrect slides if others remain).
             slideOutCorrect={stands.length > 1}
             slideOutIncorrect={stands.length > 1 || hasMoreToJudge}
             onJudge={onJudge}
             finalWager={finalWager}
           />
         ) : (
-          // Empty slot keeping the tabs aligned with this player's bug below.
           <View key={player.id} style={styles.slot} pointerEvents="none" />
         );
       })}
@@ -92,7 +72,7 @@ function JudgementTab({
   useEffect(() => {
     requestAnimationFrame(() => {
       Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
+        Animated.delay(KEYBOARD_EXIT_MS),
         Animated.spring(rise, {
           toValue: 1,
           friction: 8,
@@ -106,7 +86,6 @@ function JudgementTab({
   const choose = (correct: boolean, penalty: boolean = true) => {
     const slideOut = correct ? slideOutCorrect : slideOutIncorrect;
     if (slideOut) {
-      // Slide down quickly, then commit the verdict.
       Animated.timing(rise, {
         toValue: 0,
         duration: 120,
@@ -228,9 +207,6 @@ function JudgeButton({
 }
 
 const styles = StyleSheet.create({
-  // Mirrors PlayerHeader's row inside the screen's 3% horizontal inset, so
-  // each slot sits exactly over that player's score bug — flush against its
-  // top edge (8 = the screen's bottom padding).
   row: {
     position: 'absolute',
     left: '2%',
@@ -248,8 +224,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'flex-end',
   },
-  // A layer from behind the bug: a step darker than cell blue, slightly
-  // inset, top corners rounded, no borders.
   tab: {
     height: PLAYER_BLOCK_HEIGHT,
     marginHorizontal: 10,
@@ -305,8 +279,6 @@ const styles = StyleSheet.create({
     height: 3.5,
     borderRadius: 2,
   },
-  // Brighter than the verdict fills so the small marks stay legible on the
-  // dark tab.
   strokeIncorrect: {
     backgroundColor: '#E25550',
   },

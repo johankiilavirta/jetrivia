@@ -77,16 +77,14 @@ describe('GameClient', () => {
     });
     expect(client.buzzWindowReceivedAt).toBeNull();
 
-    fire(); // CLUE_READING -> BUZZ_OPEN
+    fire();
     const openedAt = client.buzzWindowReceivedAt;
     expect(openedAt).not.toBeNull();
     expect(onUpdate.mock.calls.at(-1)?.[4]).toBe(openedAt);
 
-    // Another player buzzing while the window stays open keeps the same timestamp.
     sendAction(p2, 'host', { type: 'BUZZ' });
     expect(client.buzzWindowReceivedAt).toBe(openedAt);
 
-    // Leaving BUZZ_OPEN clears it.
     sendAction(p1, 'host', { type: 'BUZZ' });
     expect(client.state!.status).toBe('ANSWERING');
     expect(client.buzzWindowReceivedAt).toBeNull();
@@ -153,30 +151,25 @@ describe('GameClient', () => {
     MockTransport.link(host, p1);
     MockTransport.link(host, p2);
 
-    // Alice selects
     sendAction(p1, 'host', {
       type: 'SELECT_CLUE',
       clue: { id: 1, category: 'Science', text: 'Q', answer: 'A', value: 400 },
     });
     expect(client1.state!.status).toBe('CLUE_READING');
 
-    // Reading lockout ends, buzz window opens
     fire();
     expect(client1.state!.status).toBe('BUZZ_OPEN');
 
-    // Bob buzzes and types — both clients see his draft sync
     sendAction(p2, 'host', { type: 'BUZZ' });
     expect(client2.state!.buzzes[0]!.playerId).toBe('bob');
 
     sendAction(p2, 'host', { type: 'SET_ANSWER', text: 'PLUTO' });
     expect(client1.state!.buzzes[0]!.answer).toBe('PLUTO');
 
-    // Bob locks in; the window expires with alice never buzzing → REVEAL
     sendAction(p2, 'host', { type: 'LOCK_ANSWER', answer: 'PLUTO' });
-    fire(); // window TIMEOUT
+    fire();
     expect(client1.state!.status).toBe('REVEAL');
 
-    // Bob judges himself correct
     sendAction(p2, 'host', { type: 'JUDGE_ANSWER', playerId: 'bob', correct: true });
     expect(client1.state!.players['bob']!.score).toBe(400);
     expect(client2.state!.currentTurnPlayerId).toBe('bob');
@@ -184,7 +177,6 @@ describe('GameClient', () => {
 });
 
 describe('ANSWER_UPDATE handling', () => {
-  /** A state mid-clue with bob buzzed in and typing. */
   function answeringState(): GameState {
     let s = createInitialState(['Alice', 'Bob'], 6);
     s = reducer(s, {

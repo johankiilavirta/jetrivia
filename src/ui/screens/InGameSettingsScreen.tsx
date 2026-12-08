@@ -10,7 +10,6 @@ import { SettingsOverlay, type SettingsOverlayHandle } from '../components/Setti
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 
-/** Title-case transport names for the room summary. */
 const CONNECTION_LABELS: Record<SessionMode, string> = {
   bluetooth: 'Bluetooth',
   nearby: 'Wi-Fi',
@@ -20,7 +19,6 @@ const CONNECTION_LABELS: Record<SessionMode, string> = {
 interface InGameSettingsScreenProps {
   onClose: () => void;
   onQuit: () => void;
-  /** Host-only removal that leaves the current game running locally. */
   onKickPlayer?: (() => void) | undefined;
   showTextToSpeech?: boolean;
   showLastClueButton: boolean;
@@ -33,7 +31,6 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
   const prefs = useAppPreferences();
   const overlayRef = useRef<SettingsOverlayHandle | null>(null);
 
-  // ── Connection info ────────────────────────────────────────────────────────
   const connectionLabel = CONNECTION_LABELS[props.sessionMode ?? 'online'];
 
   return (
@@ -42,7 +39,6 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
         <Text style={styles.title}>SETTINGS</Text>
 
         <View style={styles.threeCol}>
-          {/* ── Left 40%: room summary, with quit anchored at the bottom ── */}
           <View style={styles.mainColLeft}>
             <View style={styles.connectionSummary}>
               <View style={styles.connSubLeft}>
@@ -79,7 +75,6 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
             </View>
           </View>
 
-          {/* ── Right 60%: game display settings ── */}
           <View style={styles.mainColRight}>
             <View style={styles.settingGroup}>
               <Text style={styles.label}>ANIMATIONS</Text>
@@ -128,7 +123,6 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
             </View>
           </View>
 
-          {/* ── Third column: buzz accessibility ─────────────────────── */}
           <View style={styles.mainColBuzz}>
             <View style={styles.settingGroup}>
               <Text style={styles.label}>VIBRATION</Text>
@@ -166,8 +160,6 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  // ── Gradient backdrop ────────────────────────────────────────────────────
-  // ── Content ──────────────────────────────────────────────────────────────
   content: {
     flex: 1,
     paddingHorizontal: 24,
@@ -243,7 +235,6 @@ const styles = StyleSheet.create({
   catCountTextActive: {
     color: colors.gold,
   },
-  // ── 30 / 70 connection summary ───────────────────────────────────────────
   connectionSummary: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -277,7 +268,6 @@ const styles = StyleSheet.create({
     color: colors.categoryText,
     fontSize: 28,
   },
-  // ── QUIT GAME ────────────────────────────────────────────────────────────
   quitBtn: {
     paddingVertical: 8,
     alignItems: 'flex-start',

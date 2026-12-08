@@ -55,7 +55,6 @@ interface SimctlDevicesOutput {
   devices: Record<string, SimDevice[]>;
 }
 
-// Wait a bit for the bundler to start, then open URL on booted simulators
 setTimeout(() => {
   try {
     const devicesOutput = execSync('xcrun simctl list devices available --json', { encoding: 'utf8' });

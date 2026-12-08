@@ -1,13 +1,3 @@
-/**
- * Plain, non-React controller for session connection, reconnect loops,
- * local candidate-lease host failover, demotion grace periods, and
- * on-device snapshot / match-history persistence.
- *
- * All platform dependencies (provider factory, persistence store, relay URL
- * builder, clock) are injected so the entire failover state machine can be
- * unit-tested directly under Node with fake timers and a fake SessionProvider.
- */
-
 import { createClient } from '../engine/client';
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
@@ -49,19 +39,14 @@ import type {
 export type { SessionPersistenceStore } from './matchRecorder';
 export type { SessionControllerEvent } from './sessionTypes';
 
-/** The session a guest holds after (re)joining a room under `authority`. */
 function rejoinedSession(session: SavedSession, authority: SessionAuthority | null): SavedSession {
   return { ...session, ...(authority ?? {}), isHost: false };
 }
 
-/** One reconnect: guest rejoin attempts until the room answers, a local
- *  guest's promote deadline passes, or something cancels it. */
 interface ReconnectRun {
   session: SavedSession;
   isLocal: boolean;
-  /** A local guest keeps the game on screen instead of showing "reconnecting". */
   keepGameMounted: boolean;
-  /** Once past this time, a failed attempt promotes to host instead of retrying. */
   promoteAfter: number | null;
   cancelled: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -69,7 +54,6 @@ interface ReconnectRun {
   promoteTimer: ReturnType<typeof setTimeout> | null;
 }
 
-/** One guest join within a ReconnectRun, on its own transport. */
 interface RejoinAttempt {
   run: ReconnectRun;
   transport: SessionProvider;
@@ -78,21 +62,17 @@ interface RejoinAttempt {
   syncingGame: boolean;
 }
 
-/** One create or join started by connect(); the next connect supersedes it. */
 interface ConnectAttempt {
   generation: number;
   action: 'create' | { join: number };
   kind: 'create' | 'join';
   options: SessionConnectOptions;
   textToSpeechEnabled: boolean;
-  /** A promoted local host keeps the game on screen while it re-hosts. */
   keepGameMounted: boolean;
   transport: SessionProvider;
   roomCode: number;
   roomAuthority: SessionAuthority | null;
-  /** The room answered, so the connect timeout no longer applies. */
   roomSettled: boolean;
-  /** The kept-mounted game got its first state, so failures stop abandoning it. */
   keptMountedGameUp: boolean;
   joinLobbyNotified: boolean;
   timeout: ReturnType<typeof setTimeout> | null;
@@ -145,7 +125,6 @@ export class SessionController {
     };
   };
 
-  /** Subscribe solely to state snapshots (compatible with React's useSyncExternalStore). */
   subscribeState = (listener: () => void): (() => void) => {
     this.stateListeners.add(listener);
     return () => {
@@ -291,8 +270,6 @@ export class SessionController {
     this.emitState();
   }
 
-  /** True while the local host is alone in its lobby, so it can still
-   *  change the room's transport without stranding a guest. */
   canChangeLobbyTransport(): boolean {
     return (
       this.screen.type === 'lobby' &&
@@ -302,8 +279,6 @@ export class SessionController {
     );
   }
 
-  /** Re-create the host's lobby on another transport. The room gets a new
-   *  code from that transport's range; a pending resume carries over. */
   changeLobbyTransport(options: Omit<SessionConnectOptions, 'resume'>): void {
     if (!this.canChangeLobbyTransport() || this.transport?.mode === options.mode) return;
     const resume = this.pendingResume;
@@ -334,7 +309,6 @@ export class SessionController {
     }
   }
 
-  /** Development shortcut (EXPO_PUBLIC_ROOM); the flow lives in devRoom.ts. */
   connectDevRoom(options: SessionDevRoomOptions): void {
     if (this.disposed) return;
     this.supersedeAttempts();
@@ -527,8 +501,6 @@ export class SessionController {
       this.emitState();
     }
 
-    // Immediate promotion: skip creating a guest session that a 0ms timer would
-    // immediately tear down.
     if (shouldPromote && promoteDelayMs === 0) {
       this.promoteFromRun(run);
       return;
@@ -549,7 +521,6 @@ export class SessionController {
     if (this.reconnectRun === run) this.reconnectRun = null;
   }
 
-  /** Stop rejoining and take over the room as host. */
   private promoteFromRun(run: ReconnectRun): void {
     if (!this.isActiveRun(run)) return;
     run.cancelled = true;
@@ -575,7 +546,6 @@ export class SessionController {
     this.resetToMenu();
   }
 
-  /** Join the room as a guest on a fresh transport. */
   private startRejoinAttempt(run: ReconnectRun): void {
     if (!this.isActiveRun(run)) return;
     const { session } = run;
@@ -625,7 +595,6 @@ export class SessionController {
     });
   }
 
-  /** Abandon this attempt: promote once the deadline has passed, else try again shortly. */
   private retryRejoin(attempt: RejoinAttempt): void {
     const { run } = attempt;
     if (!this.isActiveRun(run) || attempt.settled) return;
@@ -686,7 +655,6 @@ export class SessionController {
     this.clearWelcomeTimeout(run);
 
     const joinedSession = rejoinedSession(run.session, incomingAuthority);
-    // The first state update must arrive in time, or this attempt retries.
     run.timer = setTimeout(() => {
       run.timer = null;
       this.retryRejoin(attempt);
@@ -793,7 +761,6 @@ export class SessionController {
     this.runConnectAttempt(attempt);
   }
 
-  /** Listen to the attempt's transport, start its timeout, and create or join once it is ready. */
   private runConnectAttempt(attempt: ConnectAttempt): void {
     const { transport, options } = attempt;
     transport.onError((err) => {
@@ -889,13 +856,11 @@ export class SessionController {
     if (this.connectTimeout === attempt.timeout) this.connectTimeout = null;
   }
 
-  /** The room answered, so the connect timeout no longer applies. */
   private settleRoom(attempt: ConnectAttempt): void {
     attempt.roomSettled = true;
     this.clearAttemptTimeout(attempt);
   }
 
-  /** A failed join reports on the join screen; a failed create in the lobby. */
   private recordConnectFailure(attempt: ConnectAttempt, message: string): void {
     if (attempt.kind === 'join') {
       this.joinSearching = false;
@@ -1074,7 +1039,6 @@ export class SessionController {
     this.emitState();
   }
 
-  /** A higher-authority host took the room: rejoin it as a guest. */
   private onSupersededHost(attempt: ConnectAttempt, msg: SessionControlMessage): void {
     const incomingAuthority = authorityFromMessage(msg);
     const code = typeof msg.roomCode === 'number' ? msg.roomCode : attempt.roomCode;
@@ -1167,7 +1131,6 @@ export class SessionController {
     });
   }
 
-  /** Attach the game client and board from a `game-started` control message. */
   private attachGameTransport(
     transport: SessionProvider,
     msg: SessionControlMessage,
@@ -1226,13 +1189,11 @@ export class SessionController {
     if (run.promoteTimer != null) { clearTimeout(run.promoteTimer); run.promoteTimer = null; }
   }
 
-  /** Invalidate every in-flight create/join attempt and its timeout. */
   private supersedeAttempts(): void {
     this.connectGeneration += 1;
     this.clearConnectTimeout();
   }
 
-  /** Stop the current transport and forget what it told us about the room. */
   private dropTransport(): void {
     this.transport?.stop();
     this.transport = null;
@@ -1241,7 +1202,6 @@ export class SessionController {
     this.lobbyError = null;
   }
 
-  /** Make `session` the live one, saving it once this match is persisted. */
   private adoptSession(session: SavedSession): void {
     this.session = session;
     if (this.matchRecorder.isPersistenceStarted()) {

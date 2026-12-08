@@ -11,15 +11,11 @@ import type { CategoryData, GameData, GameIndex, GameInfo } from '../src/data/ga
 import { STARTER_GAME } from '../src/data/starterGame.js';
 import { Room, RoomServerTransport } from './room.js';
 
-/** How long an in-progress room survives with zero players connected. */
 const DEFAULT_EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
-/** Cap incoming WebSocket frames so oversized payloads cannot OOM a 256 MB VM. */
+// Clients route codes by range (src/session/roomCodes.ts).
+const RELAY_ROOM_MIN = 500;
+const RELAY_ROOM_MAX = 999;
 const DEFAULT_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
-
-// --- Game data lookup (runs server-side, loads optional local files on demand) ---
-// Hosted deployments (Fly.io) ship without data/seasons and serve Game 0
-// (STARTER_GAME) or a client-supplied board. Local dev (`npm run solo`) may
-// optionally supply converted season JSONs under data/seasons/.
 
 const DATA_DIR = path.resolve('data/seasons');
 let _gameIndex: GameIndex | null = null;
@@ -121,18 +117,11 @@ function lookupFullGame(gameNumber: number): FullGameData | null {
   };
 }
 
-// --- Relay server ---
-
 export interface RelayServerOptions {
-  /** Specific port to bind (0 for ephemeral). Omit to honor PORT env or fall back across dev ports. */
   port?: number;
-  /** Override how long empty in-progress rooms survive before dissolving. */
   emptyRoomGraceMs?: number;
-  /** Override maximum incoming WebSocket message size in bytes (defaults to 2 MiB). */
   maxPayloadBytes?: number;
-  /** Allow 1-player starts (defaults to !!process.env.RELAY_ALLOW_SOLO). */
   allowSolo?: boolean;
-  /** Suppress console logs (useful in unit tests). */
   quiet?: boolean;
 }
 
@@ -161,10 +150,8 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
   const peerToWs = new Map<string, WebSocket>();
 
   function generateRoomCode(): number | null {
-    // 5xx–9xx identifies relay/WebSocket rooms. 1xx–4xx is reserved for
-    // local rooms hosted directly by an Apple device.
     for (let i = 0; i < 100; i++) {
-      const code = 500 + Math.floor(Math.random() * 500);
+      const code = RELAY_ROOM_MIN + Math.floor(Math.random() * (RELAY_ROOM_MAX - RELAY_ROOM_MIN + 1));
       if (!rooms.has(code)) return code;
     }
     for (let code = 500; code <= 999; code++) {
@@ -210,8 +197,6 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
         relaySend(p.ws, { type: 'peer-disconnected', peerId });
       }
       if (room.players.length === 0) {
-        // Don't dissolve immediately — both phones may have dropped at once
-        // (locked screens on a train). Hold the room so they can rejoin.
         if (room.emptyTimer) clearTimeout(room.emptyTimer);
         room.emptyTimer = setTimeout(() => {
           if (room.players.length > 0) return;
@@ -282,10 +267,8 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
       // httpServer 'error' handler below can fall through to the next port.
       wss.on('error', () => {});
 
-      // Heartbeat: proxies in front of a hosted relay (e.g. Fly.io) drop
-      // WebSocket connections that go quiet, which kicks players sitting in
-      // the lobby or thinking about a clue. Protocol-level pings keep traffic
-      // flowing in both directions — browsers reply with pongs automatically.
+      // Fly's proxy drops idle WebSockets, which would kick players sitting in
+      // the lobby or on a clue. Browsers answer these pings automatically.
       const heartbeat = setInterval(() => {
         for (const client of wss.clients) {
           if (client.readyState === WebSocket.OPEN) client.ping();
@@ -323,10 +306,7 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
 
           switch (msg.type) {
             case 'create-room': {
-              // One room per socket: leave any prior room before allocating a new one.
               if (peerToRoom.has(peerId)) removeFromRoom(peerId);
-              // Honor a requested room code when it's free (dev shortcut so a
-              // fixed EXPO_PUBLIC_ROOM is reproducible); otherwise allocate one.
               const requested = msg.roomCode != null ? Number(msg.roomCode) : null;
               const code = requested != null && requested >= 500 && requested <= 999 && !rooms.has(requested)
                 ? requested
@@ -380,7 +360,6 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
               log(`  ${peerId} joined room ${code}`);
 
               if (room.phase === 'playing') {
-                // Rejoin a game in progress — skip lobby, go straight to game
                 const playerName = String(msg.playerName ?? 'Guest');
                 const serverPeerId = 'server';
                 relaySend(ws, {

@@ -54,7 +54,6 @@ export interface AppPreferences {
 export const AppPreferencesContext = createContext<AppPreferences | null>(null);
 
 export interface UseAppPreferencesOptions {
-  /** Called after a new question library is successfully imported. */
   onQuestionLibraryImported?: () => void;
 }
 
@@ -95,8 +94,6 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
     vibrationPreferenceChangedRef.current = true;
     setVibrationEnabledState(enabled);
     if (PERSISTENCE_ENABLED) void saveVibrationEnabled(enabled);
-    // Enabling doubles as a hardware check, so players know before the next
-    // clue whether their phone is actually producing feedback.
     if (enabled) void triggerBuzzFeedback();
   }, []);
 
@@ -121,7 +118,6 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
     });
   }, []);
 
-  // Hydrate persisted player preferences and question library on launch.
   useEffect(() => {
     if (!PERSISTENCE_ENABLED || UI_LAB) return;
     let stale = false;

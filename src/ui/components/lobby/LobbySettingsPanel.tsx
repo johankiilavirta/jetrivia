@@ -38,9 +38,7 @@ export interface LobbySettingsPanelProps {
   airDate: string | null;
   seasonNumber: number | null;
   gameInfoStatus: 'idle' | 'loading' | 'not-found';
-  /** The room's transport. */
   connectionMode?: SessionMode | undefined;
-  /** Switches to the next transport; omitted once a guest has joined. */
   onConnectionModeCycle?: (() => void) | undefined;
   onClose: () => void;
 }
@@ -68,7 +66,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
       onClose,
     } = props;
 
-    // Settings: phase-1 = gradient grows from bottom; phase-2 = content fades in.
     const settingsScrollOffsetRef = useRef(0);
     const [settingsContentH, setSettingsContentH] = useState(0);
     const [settingsScrollH, setSettingsScrollH] = useState(0);
@@ -118,8 +115,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
         clearTimeout(gameIdTouchReleaseTimerRef.current);
       }
     }, []);
-
-    // ── Keyboard sheet for game # & buzzer delay entry ──────────────────────
 
     const sheet = useKeyboardSheet(
       () => {
@@ -178,7 +173,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
       return () => window.removeEventListener('keydown', handler);
     }, [backspaceGameId, closeSheet, insertGameIdDigit, sheetVisible]);
 
-    // ── Open, close, and swipe-to-dismiss live in SettingsOverlay ───────────
     const overlayRef = useRef<SettingsOverlayHandle | null>(null);
     useImperativeHandle(ref, () => ({ close: () => overlayRef.current?.close() }), []);
     // The content is a nested ScrollView: only a pull from its top edge may
@@ -186,17 +180,10 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
     // chevron flickers. Field responders still win while a keyboard is open.
     const canSwipeDown = useCallback(() => settingsScrollOffsetRef.current <= 0, []);
 
-    // ── Picker gestures (memoized so they survive re-renders) ────────────────
-
     const updateGameIdFromSwipe = useCallback((dy: number, vy: number) => {
       const start = gameIdSwipeStartRef.current;
       const direction: -1 | 1 = dy < 0 ? 1 : -1;
-      // Distance gives deliberate steps; velocity adds momentum while the
-      // finger is still down, so a faster swipe visibly advances faster.
       const distanceSteps = Math.floor(Math.abs(dy) / 28);
-      // PanResponder velocities are expressed in roughly px/ms (the same
-      // scale used by the sheet's 0.7 swipe threshold). A quick flick therefore
-      // adds several valid-game steps while a slow drag stays distance-driven.
       const momentumSteps = Math.floor(Math.abs(vy) * 4);
       const steps = Math.max(1, distanceSteps + momentumSteps);
       const next = nextCompleteGameNumber(
@@ -228,8 +215,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
         updateGameIdFromSwipe(gesture.dy, gesture.vy);
       },
       onPanResponderRelease: () => {
-        // Let a Pressable release that follows this responder event know that
-        // it was a swipe, not a tap. Clear shortly afterward for the next tap.
         gameIdSwipeActiveRef.current = true;
         endGameIdTouch();
         setTimeout(() => { gameIdSwipeActiveRef.current = false; }, 100);
@@ -323,7 +308,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
           <Text style={styles.gameSettingsTitle}>GAME SETTINGS</Text>
 
           <View style={styles.settingsTwoCol}>
-            {/* ── Left column: quick toggles ── */}
             <View style={styles.settingsColLeft}>
               {connectionMode && (
                 <View>
@@ -466,7 +450,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
               </View>
             </View>
 
-            {/* ── Right column: game selection ── */}
             <View style={styles.settingsColRight}>
               <Text style={styles.label}>GAME #</Text>
               <View
@@ -576,7 +559,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
   },
-  // ── Settings content (two-column, on dark backdrop) ────────────────────
   advancedSection: {
     width: '100%',
     paddingHorizontal: 20,
@@ -642,8 +624,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 2,
   },
-  // Keep the picker easy to grab without changing the visible input or
-  // taking additional space away from the category list.
   gameIdPickerTouchArea: {
     marginTop: -8,
     marginHorizontal: -10,

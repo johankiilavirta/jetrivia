@@ -39,8 +39,6 @@ function isEditableTarget(target: EventTarget | null | undefined): boolean {
     (target.isContentEditable || target.closest(EDITABLE_SELECTOR) !== null)
   );
 }
-
-/** Pure key dispatcher for desktop/web clue shortcuts. */
 export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
   if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
   if (isEditableTarget(e.target)) return;
@@ -53,7 +51,6 @@ export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
     return;
   }
 
-  // ArrowUp mirrors swipe-up: buzz, re-summon a dismissed keyboard, or unlock a locked answer.
   if (e.key === 'ArrowUp') {
     if (e.repeat) return;
     if (s.canBuzz && s.onBuzz) {
@@ -69,7 +66,6 @@ export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
     return;
   }
 
-  // Space mirrors tap when not actively typing (buzz, dismiss expired clue, summon, or unlock).
   if (e.key === ' ') {
     if (s.canBuzz && s.onBuzz) {
       if (!e.repeat) {
@@ -162,7 +158,6 @@ export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
   }
 }
 
-/** Binds desktop/web keyboard shortcuts to the live clue-screen state ref. */
 export function useClueKeyboardShortcuts(stateRef: RefObject<ClueKeyboardState>): void {
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;

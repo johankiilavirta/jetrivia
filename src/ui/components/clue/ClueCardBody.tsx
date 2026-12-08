@@ -23,9 +23,8 @@ import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 import { clueLineHeight, REVEAL_ANSWER_GAP } from '../../screens/clueTextFit';
 import { useClueTextFit } from '../../screens/useClueTextFit';
 import { splitPresenterClueText } from '../../screens/cluePresenter';
+import { KEYBOARD_EXIT_MS } from './layout';
 
-/** Most of the card's bottom padding remains usable by the answer reveal.
- *  Keep a few pixels of safety inside the clipped card edge. */
 const CARD_VERTICAL_PADDING = 28;
 const REVEAL_BOTTOM_ALLOWANCE = CARD_VERTICAL_PADDING - 4;
 
@@ -44,11 +43,6 @@ export interface ClueCardBodyProps {
   onClueTextLayout: ((rect: CellRect) => void) | undefined;
 }
 
-/**
- * Renders the clue card interior: category/value header, hidden measurement
- * passes for auto-fitting clue text, presenter split banner, clue copy, and
- * animated gold answer reveal.
- */
 export function ClueCardBody({
   clue,
   isFinalRound,
@@ -107,7 +101,7 @@ export function ClueCardBody({
   useEffect(() => {
     if (reveal) {
       Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
+        Animated.delay(KEYBOARD_EXIT_MS),
         Animated.timing(revealAnim, {
           toValue: 1,
           duration: 250,
@@ -142,8 +136,6 @@ export function ClueCardBody({
       ]}
       onPress={onPress}
     >
-      {/* The FJ card zeroes its horizontal padding, so its header carries
-          its own during the wager phase. */}
       <Animated.View
         style={[
           styles.header,
@@ -248,7 +240,6 @@ export function ClueCardBody({
             {displayedClueText}
           </Text>
 
-          {/* The reveal: correct answer in gold under the clue text. */}
           {reveal && (
             <Animated.View
               style={[
@@ -352,8 +343,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: colors.categoryText,
     textAlign: 'center',
-    // Cap the measure on wide screens — a wall-to-wall single line reads
-    // worse than a centered two-liner.
     maxWidth: 880,
     textShadowColor: shadow.valueText.textShadowColor,
     textShadowOffset: shadow.valueText.textShadowOffset,

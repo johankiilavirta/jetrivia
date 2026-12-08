@@ -23,13 +23,6 @@ export interface ClueTextFitResult {
   recordClueWebLayout: (event: LayoutChangeEvent) => void;
 }
 
-/**
- * Finds the largest integer font size that keeps the clue text and its
- * eventual gold answer reveal inside the card without clipping.
- *
- * Normal clues retain the default 26px typography; only measured overflow
- * shrinks via bounded hidden layout passes driven by `clueTextFit`.
- */
 export function useClueTextFit({
   clueId,
   isFinalWagerPhase,

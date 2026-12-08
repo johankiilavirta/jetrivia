@@ -308,11 +308,9 @@ describe('SessionController', () => {
     guestProvider.emitStateUpdate(state, 'bob');
     controller.completeLobbyFadeOut();
 
-    // Host dies -> peer disconnects on local Bluetooth guest.
     guestProvider.emitPeerDisconnected();
     await flushMicrotasks();
 
-    // Immediate 0ms candidate promotion: new host provider created with exact dead-host authority + candidate: true.
     expect(providers).toHaveLength(2);
     const candidateProvider = providers[1]!;
     expect(candidateProvider.role).toBe('host');
@@ -325,7 +323,6 @@ describe('SessionController', () => {
     expect(controller.getState().localRecovery).toBe('promoting');
     expect(controller.getState().screen.type).toBe('game');
 
-    // Once room-created lands, controller auto-starts from in-memory snapshot.
     candidateProvider.emitControl({
       type: 'room-created',
       roomCode: 247,
@@ -351,15 +348,12 @@ describe('SessionController', () => {
     p.emitControl({ type: 'game-started', serverPeerId: 'server', board: null, roomId: 'room-1', epoch: 2, leaderId: 'leader-a' });
     p.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'alice');
 
-    // Wrong roomId -> ignored
     p.emitControl({ type: 'authority-committed', roomId: 'room-other', epoch: 5, leaderId: 'leader-x' });
     expect(controller.getState().session?.epoch).toBe(2);
 
-    // Same epoch -> ignored
     p.emitControl({ type: 'authority-committed', roomId: 'room-1', epoch: 2, leaderId: 'leader-b' });
     expect(controller.getState().session?.leaderId).toBe('leader-a');
 
-    // Higher epoch on same roomId -> upgrades session & persists
     p.emitControl({ type: 'authority-committed', roomId: 'room-1', epoch: 3, leaderId: 'leader-b' });
     expect(controller.getState().session).toMatchObject({
       roomId: 'room-1',
@@ -384,7 +378,6 @@ describe('SessionController', () => {
     hostProvider.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'alice');
     controller.completeLobbyFadeOut();
 
-    // Superseded by newer epoch 2 host -> must demote into guest rejoin, NOT insta-promote.
     hostProvider.emitControl({
       type: 'superseded-host',
       roomCode: 247,
@@ -399,12 +392,10 @@ describe('SessionController', () => {
     expect(controller.getState().localRecovery).toBe('reconnecting');
     expect(controller.getState().screen.type).toBe('game');
 
-    // Before 6000ms grace elapses, still trying as guest (no host promotion yet).
     vi.advanceTimersByTime(5000);
     await flushMicrotasks();
     expect(providers.every((p, idx) => idx === 0 || p.role === 'guest')).toBe(true);
 
-    // Once 6000ms elapses with newer host still unreachable, promotes to host.
     vi.advanceTimersByTime(1000);
     await flushMicrotasks();
     const latest = providers[providers.length - 1]!;
@@ -432,7 +423,6 @@ describe('SessionController', () => {
     controller.reconnect(savedSession, { keepGameMounted: true, promoteDelayMs: 8000 });
     await flushMicrotasks();
 
-    // First attempt hears a STALE epoch 2 host -> must reject and retry.
     const firstAttempt = providers[0]!;
     firstAttempt.emitControl({
       type: 'game-started',
@@ -445,12 +435,10 @@ describe('SessionController', () => {
     expect(firstAttempt.stopped).toBe(true);
     expect(controller.getState().localRecovery).toBe('reconnecting');
 
-    // Retry fires after RECONNECT_RETRY_MS (3000ms).
     vi.advanceTimersByTime(3000);
     await flushMicrotasks();
     const secondAttempt = providers[1]!;
 
-    // Epoch 3 host responds -> accepted, and first STATE_UPDATE completes recovery + sends CLIENT_SCREEN_READY.
     secondAttempt.emitControl({
       type: 'game-started',
       serverPeerId: 'server',
@@ -468,7 +456,6 @@ describe('SessionController', () => {
       message: JSON.stringify({ type: 'CLIENT_SCREEN_READY' }),
     });
 
-    // Advancing past the 8s returning-guest window does NOT promote since recovery already succeeded.
     const countAfterSync = providers.length;
     vi.advanceTimersByTime(10000);
     expect(providers).toHaveLength(countAfterSync);
@@ -497,7 +484,6 @@ describe('SessionController', () => {
     expect(onlineCtl.getState().screen).toEqual({ type: 'menu' });
     expect(onlinePersistence.store.clearSession).toHaveBeenCalled();
 
-    // Local Bluetooth room-error retries instead of giving up.
     providers = [];
     const { controller: localCtl } = makeController();
     localCtl.reconnect({ ...onlineSession, mode: 'bluetooth', roomCode: 247 }, { promoteDelayMs: 8000 });
@@ -571,7 +557,6 @@ describe('SessionController', () => {
       controller.connect({ join: 142 }, { ...base, mode: 'bluetooth' });
       await flushMicrotasks();
       const guest = providers[providers.length - 1]!;
-      // Even a lobby list with no other guest must not unlock it for a guest.
       guest.emitControl({ type: 'lobby-update', players: [{ peerId: 'host', name: 'Bob', isHost: true }] });
       controller.enterJoinedLobby(142);
       const providerCount = providers.length;
@@ -651,7 +636,6 @@ describe('SessionController', () => {
       resolveSnapshot = resolve;
     }));
 
-    // Start a connect with a pending timeout, then dispose before it fires.
     controller.connect('create', {
       mode: 'bluetooth',
       playerName: 'Alice',
@@ -661,7 +645,6 @@ describe('SessionController', () => {
     });
     const firstProvider = providers[0]!;
 
-    // Trigger promoteToHost while loadSnapshot is still pending, then dispose.
     controller.promoteToHost({
       mode: 'bluetooth',
       roomCode: 247,
@@ -680,12 +663,10 @@ describe('SessionController', () => {
     controller.dispose();
     expect(firstProvider.stopped).toBe(true);
 
-    // Advance past connect timeout — must not emit connect-failed or mutate state.
     events = [];
     vi.advanceTimersByTime(10000);
     expect(events).toHaveLength(0);
 
-    // Resolve the pending loadSnapshot after dispose — must not spawn a new provider.
     const providerCountBefore = providers.length;
     resolveSnapshot({
       state: createInitialState(['Alice', 'Bob']),
@@ -710,7 +691,6 @@ describe('SessionController', () => {
     });
     const staleCreate = providers[0]!;
 
-    // Start a second create before the first finishes.
     controller.connect('create', {
       mode: 'online',
       playerName: 'Alice',
@@ -721,13 +701,11 @@ describe('SessionController', () => {
     const liveCreate = providers[1]!;
     await flushMicrotasks();
 
-    // Events from the superseded first attempt must be ignored.
     staleCreate.emitControl({ type: 'room-created', roomCode: 111 });
     staleCreate.emitError('stale failure');
     expect(controller.getState().lobbyError).toBeNull();
     expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 0, isHost: true });
 
-    // Live attempt still works normally.
     liveCreate.emitControl({ type: 'room-created', roomCode: 222 });
     expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 222, isHost: true });
   });
@@ -757,7 +735,6 @@ describe('SessionController', () => {
     expect(events.filter(e => e.type === 'join-lobby-ready')).toHaveLength(1);
     expect(controller.getState().lobbyPlayers).toHaveLength(2);
 
-    // Move to lobby, trigger game-started fade, then leave mid-fade.
     controller.setScreen({ type: 'lobby', roomCode: 247, isHost: false });
     p.emitControl({ type: 'game-started', serverPeerId: 'server', board: null });
     p.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'bob');
@@ -771,7 +748,6 @@ describe('SessionController', () => {
   it('keeps snapshot.transport non-null through 0ms Bluetooth failover and the 2.5s demotion rejoin window', async () => {
     const { controller } = makeController();
 
-    // Join a local Bluetooth game as guest and mount the game screen.
     controller.connect({ join: 247 }, {
       mode: 'bluetooth',
       playerName: 'Bob',
@@ -792,7 +768,6 @@ describe('SessionController', () => {
     expect(controller.getState().screen.type).toBe('game');
     expect(controller.getState().transport).toBe(guestProvider);
 
-    // Track every state-changed snapshot emitted while screen stays on 'game'.
     const gameSnapshotsWithoutTransport: number[] = [];
     const unsubscribe = controller.subscribe((event) => {
       if (event.type === 'state-changed' && event.state.screen.type === 'game' && event.state.transport == null) {
@@ -800,7 +775,6 @@ describe('SessionController', () => {
       }
     });
 
-    // 1) Host dies -> instant 0ms Bluetooth candidate failover.
     guestProvider.emitPeerDisconnected();
     const takeoverProvider = providers[1]!;
     expect(takeoverProvider.role).toBe('host');
@@ -808,7 +782,6 @@ describe('SessionController', () => {
     expect(controller.getState().localRecovery).toBe('promoting');
     expect(controller.getState().transport).toBe(takeoverProvider);
 
-    // 2) Two hosts collide -> superseded-host demotes back to guest rejoin.
     await flushMicrotasks();
     takeoverProvider.emitControl({
       type: 'superseded-host',
@@ -823,14 +796,12 @@ describe('SessionController', () => {
     expect(controller.getState().localRecovery).toBe('reconnecting');
     expect(controller.getState().transport).toBe(demotionRejoinProvider);
 
-    // 3) 2.5s into the demotion rejoin window (before the 6s grace expires).
     vi.advanceTimersByTime(2500);
     await flushMicrotasks();
     expect(controller.getState().screen.type).toBe('game');
     expect(controller.getState().localRecovery).toBe('reconnecting');
     expect(controller.getState().transport).not.toBeNull();
 
-    // 4) If the demotion grace expires (6s total), re-promotion keeps transport non-null too.
     vi.advanceTimersByTime(DEMOTION_PROMOTE_GRACE_MS - 2500);
     expect(controller.getState().screen.type).toBe('game');
     expect(controller.getState().localRecovery).toBe('promoting');
@@ -845,7 +816,6 @@ describe('SessionController', () => {
     await flushMicrotasks();
     const p = providers[0]!;
 
-    // Before any session exists, every signal applies.
     p.emitControl({ type: 'guest-liveness', state: 'missed' });
     expect(controller.getState().peerConnectionStatus).toBe('remote-disconnected');
     p.emitControl({ type: 'client-screen-ready' });
@@ -858,7 +828,6 @@ describe('SessionController', () => {
     p.emitControl({ type: 'self-liveness', state: 'connected', roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
     expect(controller.getState().peerConnectionStatus).toBe('connected');
 
-    // A signal from a different room no longer applies once the session exists.
     p.emitControl({ type: 'guest-liveness', state: 'missed', roomId: 'room-other', epoch: 1, leaderId: 'leader-x' });
     expect(controller.getState().peerConnectionStatus).toBe('connected');
     p.emitControl({ type: 'guest-liveness', state: 'missed', roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });

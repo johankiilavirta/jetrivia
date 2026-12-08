@@ -1,13 +1,3 @@
-/**
- * On-device match history (AsyncStorage-backed).
- *
- * Every finished game is recorded locally on each device — host and
- * joiners alike — newest first, capped. Records are upserted by id so
- * undoing out of GAME_OVER and re-finishing replaces the entry instead
- * of duplicating it. Powers the last-5 chips on the GAME OVER screen;
- * history screens use the saved stats to recreate the GAME OVER summary.
- */
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GameData } from '../data/gameLoader';
 import type { SessionMode } from './sessionProvider';
@@ -24,7 +14,6 @@ export interface MatchPlayerResult {
   score: number;
   correct: number;
   incorrect: number;
-  /** Optional so records written by older app versions remain readable. */
   buzzCount?: number | undefined;
   firstBuzzCount?: number | undefined;
   reactionMsTotal?: number | undefined;
@@ -33,26 +22,19 @@ export interface MatchPlayerResult {
 }
 
 export interface MatchResult {
-  /** Stable per-game instance id — recording twice upserts. */
   id: string;
   /** Identity of this actual play-through. It survives reconnects and host
    *  migration; replaying the same board creates a different instance. */
   matchInstanceId?: string;
-  /** Same board and player combination, useful for identifying replays. */
   gameKey?: string;
-  /** Player whose device wrote this record. Optional for legacy entries. */
   localPlayerName?: string;
-  /** Older records have no status and are completed by definition. */
   status?: 'ongoing' | 'completed';
   startedAt?: number;
   updatedAt?: number;
   finishedAt: number;
-  /** Source game number, when known. */
   gameNumber: number | null;
   players: MatchPlayerResult[];
-  /** All names sharing the top score (more than one on a tie). */
   winnerNames: string[];
-  /** Present only while a game is ongoing; used to seed a new lobby. */
   state?: GameState;
   board?: GameData | null;
   mode?: SessionMode;
@@ -81,7 +63,6 @@ export function matchBelongsToPlayer(match: MatchResult, playerName: string): bo
   return match.players.some(player => normalizePlayerName(player.name) === normalized);
 }
 
-/** Newest first; `[]` on missing or corrupt data. */
 export async function loadMatchHistory(): Promise<MatchResult[]> {
   try {
     const raw = await AsyncStorage.getItem(MATCH_HISTORY_KEY);
@@ -94,8 +75,6 @@ export async function loadMatchHistory(): Promise<MatchResult[]> {
   }
 }
 
-/** Upsert a finished game and return the updated list (newest first),
- *  so callers never race a read against the write. */
 let historyWriteQueue: Promise<MatchResult[]> = Promise.resolve([]);
 
 export function recordMatch(match: MatchResult): Promise<MatchResult[]> {
@@ -115,8 +94,6 @@ export function recordMatch(match: MatchResult): Promise<MatchResult[]> {
   return historyWriteQueue;
 }
 
-/** Save the latest playable state without disturbing a completed replay with
- * the same board/player key. The caller gives each game instance its own id. */
 export async function recordOngoingMatch(match: MatchResult): Promise<MatchResult[]> {
   const gameKey = gameKeyForMatch(match);
   const matchInstanceId = instanceIdForMatch(match);
@@ -142,8 +119,6 @@ export async function recordOngoingMatch(match: MatchResult): Promise<MatchResul
   return historyWriteQueue;
 }
 
-/** Remove an abandoned/no-progress ongoing entry without touching completed
- * matches or other resumable games. */
 export function removeOngoingMatch(matchInstanceId: string): Promise<MatchResult[]> {
   historyWriteQueue = historyWriteQueue.then(async () => {
     const history = await loadMatchHistory();
@@ -158,7 +133,6 @@ export function removeOngoingMatch(matchInstanceId: string): Promise<MatchResult
   return historyWriteQueue;
 }
 
-/** Remove exactly one local history tile. */
 export function deleteMatchHistoryEntry(id: string): Promise<MatchResult[]> {
   historyWriteQueue = historyWriteQueue.then(async () => {
     const history = await loadMatchHistory();

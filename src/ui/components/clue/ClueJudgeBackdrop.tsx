@@ -2,11 +2,8 @@ import { useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, Text } from 'react-native';
 import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 
-/** Horizontal drag (px) past which a release commits the judgement. */
-const SWIPE_THRESHOLD = 110;
-/** Horizontal velocity (px/ms) that commits even below SWIPE_THRESHOLD. */
-const SWIPE_VELOCITY = 0.5;
-/** How long the CORRECT/WRONG verdict color holds before committing. */
+const SWIPE_THRESHOLD_PX = 110;
+const SWIPE_VELOCITY_PX_PER_MS = 0.5;
 const VERDICT_HOLD_MS = 500;
 
 export interface ClueJudgeGestureOptions {
@@ -22,11 +19,6 @@ export interface ClueJudgeGesture {
   incorrectOpacity: Animated.AnimatedInterpolation<number>;
 }
 
-/**
- * Owns horizontal swipe-to-judge on the clue card: dragging right reveals
- * CORRECT (green), dragging left reveals WRONG (red), and committing holds
- * the verdict color for `VERDICT_HOLD_MS` before invoking `onJudge`.
- */
 export function useClueJudgeGesture({
   enabled,
   onJudge,
@@ -58,8 +50,6 @@ export function useClueJudgeGesture({
       Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
 
     return PanResponder.create({
-      // Claim the gesture only for clearly horizontal drags, so plain taps
-      // still reach the Pressable underneath.
       onMoveShouldSetPanResponder: (_e, g) =>
         Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderMove: Animated.event([null, { dx: pan }], {
@@ -67,8 +57,8 @@ export function useClueJudgeGesture({
       }),
       onPanResponderRelease: (_e, g) => {
         if (
-          Math.abs(g.dx) > SWIPE_THRESHOLD ||
-          (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY)
+          Math.abs(g.dx) > SWIPE_THRESHOLD_PX ||
+          (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY_PX_PER_MS)
         ) {
           commitJudge(g.dx > 0);
         } else {
@@ -82,12 +72,12 @@ export function useClueJudgeGesture({
   const { correctOpacity, incorrectOpacity } = useMemo(
     () => ({
       correctOpacity: pan.interpolate({
-        inputRange: [0, SWIPE_THRESHOLD],
+        inputRange: [0, SWIPE_THRESHOLD_PX],
         outputRange: [0, 1],
         extrapolate: 'clamp',
       }),
       incorrectOpacity: pan.interpolate({
-        inputRange: [-SWIPE_THRESHOLD, 0],
+        inputRange: [-SWIPE_THRESHOLD_PX, 0],
         outputRange: [1, 0],
         extrapolate: 'clamp',
       }),
@@ -103,7 +93,6 @@ export function useClueJudgeGesture({
   };
 }
 
-/** Verdict background layers revealed behind the clue card during a judge swipe. */
 export function ClueJudgeBackdrop({
   correctOpacity,
   incorrectOpacity,

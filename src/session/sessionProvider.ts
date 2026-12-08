@@ -12,10 +12,6 @@ export interface StartGameOptions {
   resume?: object;
 }
 
-/**
- * Room/lobby lifecycle plus the gameplay message transport it produces.
- * Nearby and online implementations expose this same boundary to the app.
- */
 export interface SessionProvider extends Transport {
   readonly mode: SessionMode;
   readonly ready: Promise<string>;
@@ -24,7 +20,6 @@ export interface SessionProvider extends Transport {
   createRoom(playerName: string, requestedRoomCode?: number, authority?: SessionAuthority, options?: { candidate?: boolean }): void;
   joinRoom(roomCode: number, playerName: string, authority?: SessionAuthority): void;
   startGame(options?: StartGameOptions): void;
-  /** Remove the other player while keeping the host's game/server alive. */
   kickRemotePlayer?(): void;
   stop(): void;
 

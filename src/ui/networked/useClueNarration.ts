@@ -3,7 +3,6 @@ import type { Transport } from '../../engine/transport';
 import type { GameStatus } from '../../engine/types';
 import { lookupSpokenText } from '../../session/ttsCache';
 
-// Lazily resolved best-quality English voice (Premium > Enhanced > default).
 let bestVoicePromise: Promise<string | undefined> | null = null;
 async function getBestEnglishVoice(): Promise<string | undefined> {
   if (!bestVoicePromise) {
@@ -37,13 +36,6 @@ export interface ClueNarrationOptions {
   gameNumber: number | undefined;
 }
 
-/**
- * Drives host-only text-to-speech clue narration and keeps the server's
- * narration toggle in sync when changed mid-game.
- *
- * The server replaces its estimated reading timer when NARRATION_STARTED
- * arrives and opens buzzing only after this device reports completion.
- */
 export function useClueNarration({
   transport,
   serverPeerId,
@@ -125,8 +117,6 @@ export function useClueNarration({
     transport,
   ]);
 
-  // Keep the authoritative host setting current when it is changed between
-  // clues from the in-game settings sheet.
   useEffect(() => {
     if (!localIsHost) return;
     transport.send(serverPeerId, JSON.stringify({

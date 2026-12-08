@@ -1,16 +1,10 @@
 import type { GameInfo } from './gameLoader';
 
-/** A game is swipe-selectable only when every available category is complete. */
 export function hasCompleteCategories(info: GameInfo | null): boolean {
   if (!info) return false;
   return [...info.round1, ...info.round2].every(category => category.clueCount >= 5);
 }
 
-/**
- * Move through valid game numbers, counting only games with complete
- * categories. The range is clamped at the archive edges rather than wrapping
- * around, which keeps a fast swipe predictable.
- */
 export function nextCompleteGameNumber(
   start: number,
   direction: -1 | 1,

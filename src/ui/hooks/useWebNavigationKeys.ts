@@ -8,10 +8,6 @@ import {
 export type { KeyAction, WebKeyEventLike, WebNavigationKeyActions } from './webNavigationKeys';
 export { handleWebNavigationKeyDown } from './webNavigationKeys';
 
-/**
- * Binds directional arrow, Enter, and Escape shortcuts on web while keeping
- * the window listener stable across renders via a ref.
- */
 export function useWebNavigationKeys(actions: WebNavigationKeyActions | null): void {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;

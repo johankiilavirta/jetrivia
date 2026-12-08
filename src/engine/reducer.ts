@@ -22,7 +22,7 @@ export function createInitialState(
   return {
     status: 'CHOOSE_CLUE',
     players,
-    currentTurnPlayerId: null, // anyone can pick first
+    currentTurnPlayerId: null,
     clueSelectPlayerId: null,
     activeClue: null,
     buzzes: [],
@@ -34,10 +34,6 @@ export function createInitialState(
   };
 }
 
-/** Prepare a saved state for resuming in a fresh server: any in-flight clue
- *  is abandoned (unburned, so it can be picked again) and buzzes are
- *  discarded — the game resumes at the board. Scores, burned clues, and
- *  whose turn it is all carry over. */
 export function normalizeForResume(state: GameState): GameState {
   if (state.status === 'CHOOSE_CLUE') return state;
   return {
@@ -50,14 +46,10 @@ export function normalizeForResume(state: GameState): GameState {
   };
 }
 
-// --- Selectors ---
-
-/** The buzz entry for a given player, if they buzzed on the active clue. */
 export function getBuzz(state: GameState, playerId: string): Buzz | undefined {
   return state.buzzes.find(b => b.playerId === playerId);
 }
 
-/** Every buzzed player has locked their answer (vacuously false with no buzzes). */
 export function allBuzzersLocked(state: GameState): boolean {
   return state.buzzes.length > 0 && state.buzzes.every(b => b.locked);
 }
@@ -103,10 +95,8 @@ export function reducer(state: GameState, action: Action): GameState {
 function handleSelectClue(state: GameState, action: Extract<Action, { type: 'SELECT_CLUE' }>): GameState {
   if (state.status !== 'CHOOSE_CLUE') return state;
 
-  // If there's a designated turn, enforce it
   if (state.currentTurnPlayerId && action.playerId !== state.currentTurnPlayerId) return state;
 
-  // Can't pick an already-burned clue
   if (state.burnedClueIds.includes(action.clue.id)) return state;
 
   return {
@@ -138,11 +128,8 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
   if (!state.activeClue) return state;
   if (!state.players[action.playerId]) return state;
 
-  // One buzz per player — order is recorded, everyone types concurrently
   if (getBuzz(state, action.playerId)) return state;
 
-  // Opening the answer keyboard is a stronger, newer signal than passing:
-  // withdraw this player's pass and let them answer normally.
   const passedPlayerIds = (state.passedPlayerIds ?? []).filter(
     id => id !== action.playerId,
   );
@@ -163,9 +150,6 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
   };
   buzzes.splice(buzzPosition, 0, buzz);
 
-  // Buzz stats: total buzzes, first-in-the-window buzzes, and summed
-  // reaction time (server-stamped). `?? 0` covers players from states
-  // saved before these counters existed.
   const player = state.players[action.playerId]!;
   const updatedPlayer: Player = {
     ...player,
@@ -186,7 +170,6 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
     };
   }
 
-  // Once everyone has buzzed, the window is moot — close it
   const activePlayers = Object.keys(state.players).filter(id => id !== 'opponent');
   const everyoneActed = activePlayers.every(
     id => passedPlayerIds.includes(id) || buzzes.some(b => b.playerId === id),
@@ -227,16 +210,10 @@ function handleLockAnswer(state: GameState, action: Extract<Action, { type: 'LOC
       : b,
   );
 
-  // During ANSWERING (window closed) the last lock reveals early. During
-  // BUZZ_OPEN others may still buzz, so TIMEOUT handles the reveal.
-  // In solo mode (only 1 active player in the game), we reveal immediately when they lock.
   const activePlayers = Object.keys(state.players).filter(id => id !== 'opponent');
   const isSolo = activePlayers.length === 1;
   const allBuzzersNowLocked = buzzes.every(b => b.locked);
   const passed = state.passedPlayerIds ?? [];
-  // A pass opts that player out; it never discards another player's answer.
-  // Once every player has either passed or locked, there can be no further
-  // buzzes, so go straight to judging the locked answer(s).
   const allPlayersActed = activePlayers.every(
     id => passed.includes(id) || buzzes.some(b => b.playerId === id && b.locked),
   );
@@ -251,8 +228,6 @@ function handleLockAnswer(state: GameState, action: Extract<Action, { type: 'LOC
   if (reveal && state.status === 'FINAL_WAGER') {
     const finalWagers: Record<string, number> = {};
     for (const b of buzzes) {
-      // A wager can't exceed what the player has (nor go below zero) —
-      // anything typed over the line rounds down to their score.
       const wager = parseInt(b.answer || '0', 10);
       const maxWager = Math.max(0, state.players[b.playerId]?.score ?? 0);
       finalWagers[b.playerId] = Math.min(Number.isFinite(wager) ? Math.max(0, wager) : 0, maxWager);
@@ -351,7 +326,6 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
   const wager = state.activeClue.value;
 
   if (action.correct) {
-    // Correct: award points, burn clue, winner picks next
     const newScore = player.score + wager;
     const updatedPlayers: Record<string, Player> = {};
     for (const p of Object.values(state.players)) {
@@ -378,8 +352,6 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
     };
   }
 
-  // Retire this answer and remember whether it was genuinely wrong. The
-  // no-penalty judgment is neutral for clue-picking control.
   const updatedClue = {
     ...state.activeClue,
     failedPlayerIds: [...state.activeClue.failedPlayerIds, action.playerId],
@@ -391,11 +363,9 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
   const scoreChange = action.penalty !== false ? -wager : 0;
   const judgedNewScore = player.score + scoreChange;
 
-  // Any unjudged buzzer left? If not, burn the clue and apply the control rule.
   const anyLeft = state.buzzes.some(b => !updatedClue.failedPlayerIds.includes(b.playerId));
 
   if (!anyLeft) {
-    // All buzzers exhausted — burn clue, push scoreHistory for everyone
     const updatedPlayers: Record<string, Player> = {};
     for (const p of Object.values(state.players)) {
       if (p.id === player.id) {
@@ -426,8 +396,6 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
     };
   }
 
-  // Stay in REVEAL — judgedPlayerId now selects the next buzzer in order.
-  // Increment incorrect for the judged player only — clue isn't burned yet, no history point.
   const updatedPlayers = {
     ...state.players,
     [player.id]: {
@@ -445,9 +413,6 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
 
 function handleTimeout(state: GameState): GameState {
   if (state.status === 'FINAL_WAGER' || state.status === 'FINAL_ANSWER') {
-    // Final uses one server-owned phase deadline. Expiry closes every
-    // unfinished input atomically; keyboard visibility is deliberately
-    // absent from this rule.
     return state.buzzes.reduce(
       (next, buzz) => buzz.locked
         ? next
@@ -459,8 +424,6 @@ function handleTimeout(state: GameState): GameState {
   if (state.status !== 'BUZZ_OPEN') return state;
   if (!state.activeClue) return state;
 
-  // Nobody buzzed: the clue lingers on screen in a "too late" state.
-  // No burn or turn change yet — that happens on DISMISS_CLUE.
   if (state.buzzes.length === 0) {
     return {
       ...state,
@@ -468,8 +431,6 @@ function handleTimeout(state: GameState): GameState {
     };
   }
 
-  // Window closed. Everyone done typing → reveal; otherwise let the
-  // remaining buzzers reach that same window's answer deadline.
   return {
     ...state,
     status: allBuzzersLocked(state) ? 'REVEAL' : 'ANSWERING',
@@ -480,8 +441,6 @@ function handleDismissClue(state: GameState): GameState {
   if (state.status !== 'CLUE_EXPIRED') return state;
   if (!state.activeClue) return state;
 
-  // Linger is over. Burn the clue, original picker keeps turn.
-  // Push current scores to scoreHistory for the flat segment (no score change).
   const updatedPlayers: Record<string, Player> = {};
   for (const p of Object.values(state.players)) {
     updatedPlayers[p.id] = {
@@ -503,17 +462,12 @@ function handleDismissClue(state: GameState): GameState {
   };
 }
 
-// Testing/host tool: burn a clue without playing it. Works from the board
-// (CHOOSE_CLUE) or while a clue is up (CLUE_READING). No turn enforcement —
-// either player may skip any clue. The burn is server-authoritative, so the
-// clue grays out for both players.
 function handleSkipClue(state: GameState, action: Extract<Action, { type: 'SKIP_CLUE' }>): GameState {
   if (state.status === 'GAME_OVER') return state;
 
   // Final Wager can't be skipped — re-burning would loop back into it.
   if (state.activeClue?.id === -1) return state;
 
-  // If a clue is currently up, skip that one regardless of the id sent.
   const skippingActive = state.activeClue != null;
   const clueId = skippingActive ? state.activeClue!.id : action.clueId;
 
@@ -532,8 +486,6 @@ function handleSkipClue(state: GameState, action: Extract<Action, { type: 'SKIP_
   };
 }
 
-/** Record one player's pull-down pass. The gesture is intentionally distinct
- *  from SKIP_CLUE, the host-only testing tool that burns a board cell. */
 function handlePassClue(state: GameState, action: Extract<Action, { type: 'PASS_CLUE' }>): GameState {
   if (
     state.status !== 'CLUE_READING' &&
@@ -547,8 +499,6 @@ function handlePassClue(state: GameState, action: Extract<Action, { type: 'PASS_
   if (passed.includes(action.playerId)) return state;
 
   const existingBuzz = getBuzz(state, action.playerId);
-  // Once an answer is locked it is final and counts as the player's action;
-  // it cannot be replaced with a pass afterward.
   if (existingBuzz?.locked) return state;
 
   const nextPassed = [...passed, action.playerId];

@@ -4,14 +4,8 @@ import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
 import type { SessionControlMessage } from '../sessionProvider';
 
-/**
- * Fake in-JS "native layer" standing in for the NearbyNetwork Expo module
- * (which is null under vitest — no iOS runtime). The real module is one
- * singleton per device; here several providers share one mock, so the bus
- * tracks which fake device is "running" (set explicitly around provider
- * calls, and automatically while delivering events) and routes host(),
- * browse(), connect(), send() and stop() between devices accordingly.
- */
+/** Stands in for the native module, which is null under vitest. Several providers
+ *  share it, so the bus tracks which fake device is running and routes calls. */
 const bus = vi.hoisted(() => {
   interface Device {
     peerId: string;
@@ -118,8 +112,6 @@ const bus = vi.hoisted(() => {
 
 vi.mock('nearby-network', () => ({ default: bus.module }));
 
-/** Small two-round fixture standing in for the bundled season data:
- *  2+2 clues in round 1, 2 in round 2 → totalClues 6, plus a final. */
 const fixtures = vi.hoisted(() => {
   const cat = (name: string, n: number) => ({
     name,
@@ -142,7 +134,6 @@ vi.mock('../../data/gameLoader', () => ({
   getRandomGameNumber: (total: number) => Math.floor(Math.random() * total) + 1,
 }));
 
-// Import after the mocks so the provider binds to the fake native module.
 import { NearbySessionProvider } from '../nearbySessionProvider';
 
 interface TestPeer {
@@ -152,9 +143,6 @@ interface TestPeer {
   run<T>(fn: () => T): T;
 }
 
-/** Construct a provider on its own fake device, mirroring App.tsx's
- *  handlers: collect control messages and install the game client
- *  synchronously on game-started (before the host links transports). */
 function createPeer(role: 'host' | 'guest', peerId: string): TestPeer {
   const device = bus.begin(peerId);
   const provider = bus.run(device, () => new NearbySessionProvider(role));
@@ -175,7 +163,6 @@ function lastOfType(peer: TestPeer, type: string): SessionControlMessage | undef
   return [...peer.controls].reverse().find(m => m.type === type);
 }
 
-/** Host creates room 423, guest browses and joins, lobby settles. */
 function setupLobby(): { host: TestPeer; guest: TestPeer } {
   const host = createPeer('host', 'HOST');
   const guest = createPeer('guest', 'GUEST-1');
@@ -218,7 +205,6 @@ describe('NearbySessionProvider', () => {
     expect(hostStarted?.isResume).toBe(false);
     expect(guestStarted?.isResume).toBe(false);
 
-    // The server was armed from the board: fixture clue count + final clue.
     expect(host.client?.state?.totalClues).toBe(6);
     expect(guest.client?.state?.totalClues).toBe(6);
     expect(host.client?.state?.buzzPenaltyEnabled).toBe(true);
@@ -270,7 +256,6 @@ describe('NearbySessionProvider', () => {
     const { host, guest } = setupLobby();
     host.run(() => host.provider.startGame({ gameId: 1 }));
 
-    // Burn a clue, then the guest's device dies mid-game.
     guest.run(() => sendAction(guest.provider, 'server', { type: 'SKIP_CLUE', clueId: 5 }));
     expect(host.client?.state?.burnedClueIds).toContain(5);
 
@@ -282,27 +267,21 @@ describe('NearbySessionProvider', () => {
     guest.run(() => guest.provider.stop());
     expect(hostSawDisconnect).toBe(true);
 
-    // A fresh guest provider (relaunched app) browses back in by name.
     const rejoined = createPeer('guest', 'GUEST-2');
     rejoined.run(() => rejoined.provider.joinRoom(423, 'Bob'));
 
     const started = lastOfType(rejoined, 'game-started');
     expect(started?.isResume).toBe(true);
     expect((started?.board as GameData).gameNumber).toBe(1);
-    // No lobby detour on rejoin.
     expect(rejoined.controls.some(m => m.type === 'lobby-update')).toBe(false);
 
-    // game-ready reattached the seat by name and pushed the live state.
     expect(rejoined.client?.playerId).toBe('bob');
     expect(rejoined.client?.state?.burnedClueIds).toContain(5);
     expect(hostSawReconnect).toBe(false);
 
-    // The host UI clears its disconnected state only once the rejoining
-    // app confirms the game screen has mounted.
     rejoined.run(() => sendAction(rejoined.provider, 'server', { type: 'CLIENT_SCREEN_READY' }));
     expect(hostSawReconnect).toBe(true);
 
-    // The re-linked connection carries gameplay both ways again.
     rejoined.run(() => sendAction(rejoined.provider, 'server', { type: 'SKIP_CLUE', clueId: 6 }));
     expect(host.client?.state?.burnedClueIds).toContain(6);
     expect(rejoined.client?.state?.burnedClueIds).toContain(6);
@@ -324,7 +303,6 @@ describe('NearbySessionProvider', () => {
     expect(lastOfType(guest, 'game-started')?.isResume).toBe(true);
     expect((lastOfType(guest, 'game-started')?.board as GameData).gameNumber).toBe(3);
 
-    // Seats reattach by name; scores and burned clues carry over.
     expect(host.client?.playerId).toBe('alice');
     expect(host.client?.state?.players['alice']?.score).toBe(400);
     expect(guest.client?.state?.burnedClueIds).toEqual([0, 5]);
@@ -486,8 +464,6 @@ describe('NearbySessionProvider', () => {
     vi.useFakeTimers();
     const saved = createInitialState(['Alice', 'Bob'], 6, null);
 
-    // Alice's committed host survived a blip; Bob's side declared it dead
-    // and instantly re-hosted as a CANDIDATE under Alice's exact triple.
     const committed = createPeer('host', 'ORIGINAL-HOST');
     committed.run(() => committed.provider.createRoom('Alice', 423, auth(1, 'leader-alice')));
     committed.run(() => committed.provider.startGame({ resume: { state: saved, board: fixtures.game(1) } }));
@@ -496,19 +472,14 @@ describe('NearbySessionProvider', () => {
     candidate.run(() => candidate.provider.createRoom('Bob', 423, auth(1, 'leader-alice'), { candidate: true }));
     candidate.run(() => candidate.provider.startGame({ resume: { state: saved, board: fixtures.game(1) } }));
 
-    // The candidate's authority scan finds the original host again.
     bus.emitTo('CANDIDATE', 'onPeerFound', { peerId: 'ORIGINAL-HOST', name: 'Alice', roomCode: 423 });
 
-    // Committed beats candidate at the identical triple: the candidate
-    // demotes via the usual superseded-host path...
     const superseded = lastOfType(candidate, 'superseded-host');
     expect(superseded?.epoch).toBe(1);
     expect(superseded?.leaderId).toBe('leader-alice');
-    // ...while the committed host is untouched.
     expect(committed.controls.some(m => m.type === 'superseded-host')).toBe(false);
     expect(lastOfType(committed, 'room-error')).toBeUndefined();
 
-    // A superseded candidate must never commit its lease afterwards.
     await vi.advanceTimersByTimeAsync(3200);
     expect(candidate.controls.some(m => m.type === 'authority-committed')).toBe(false);
   });
@@ -521,7 +492,6 @@ describe('NearbySessionProvider', () => {
     candidate.run(() => candidate.provider.createRoom('Bob', 423, auth(1, 'leader-alice'), { candidate: true }));
     candidate.run(() => candidate.provider.startGame({ resume: { state: saved, board: fixtures.game(1) } }));
 
-    // During the lease the candidate serves under the dead host's triple.
     const started = lastOfType(candidate, 'game-started');
     expect(started?.epoch).toBe(1);
     expect(started?.leaderId).toBe('leader-alice');
@@ -529,14 +499,11 @@ describe('NearbySessionProvider', () => {
 
     await vi.advanceTimersByTimeAsync(3200);
 
-    // Lease expired: epoch bump plus a fresh leaderId, announced to the app.
     const committed = lastOfType(candidate, 'authority-committed');
     expect(committed?.epoch).toBe(2);
     expect(typeof committed?.leaderId).toBe('string');
     expect(committed?.leaderId).not.toBe('leader-alice');
 
-    // Alice's host relaunches still claiming epoch 1 → the existing
-    // old-host-return supersession flow demotes it.
     const staleHost = createPeer('host', 'OLD-HOST');
     staleHost.run(() => staleHost.provider.createRoom('Alice', 423, auth(1, 'leader-alice')));
     bus.emitTo('CANDIDATE', 'onPeerFound', { peerId: 'OLD-HOST', name: 'Alice', roomCode: 423 });
@@ -558,7 +525,6 @@ describe('NearbySessionProvider', () => {
     expect(host.controls.some(m => m.type === 'game-started')).toBe(false);
     expect(guest.controls.some(m => m.type === 'game-started')).toBe(false);
   });
-  // ── Behavior shared with Bluetooth through LocalSessionProvider ──────────
 
   it('lets the host kick a guest mid-game without stopping local play', () => {
     const { host, guest } = setupLobby();
@@ -571,7 +537,6 @@ describe('NearbySessionProvider', () => {
     host.run(() => sendAction(host.provider, 'server', { type: 'SKIP_CLUE', clueId: 1 }));
     expect(host.client?.state?.burnedClueIds).toContain(1);
 
-    // The kicked player's automatic reconnect is refused.
     const rejoined = createPeer('guest', 'GUEST-2');
     rejoined.run(() => rejoined.provider.joinRoom(423, 'Bob'));
     expect(lastOfType(rejoined, 'player-kicked')).toBeDefined();
@@ -591,7 +556,6 @@ describe('NearbySessionProvider', () => {
     await vi.advanceTimersByTimeAsync(3200);
 
     expect(disconnected).toEqual(['GUEST-1']);
-    // The host grayed the guest's marker before dropping it.
     expect(host.controls.filter(m => m.type === 'guest-liveness').map(m => m.state)).toEqual(['missed']);
     const names = (lastOfType(host, 'lobby-update')?.players as { name: string }[] | undefined)?.map(p => p.name);
     expect(names).toEqual(['Alice']);

@@ -1,14 +1,7 @@
-/**
- * Pure, storage-free helpers for canonical match-history keys and winners.
- * Shared by `matchHistory.ts` (AsyncStorage) and `sessionController.ts` (Node-testable).
- */
-
 export function normalizePlayerName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/** Canonical identity for one board and one set of players. The local player
- * is first so records from different usernames remain independently scoped. */
 export function buildGameKey<T extends { name: string }>(
   gameNumber: number | null,
   players: T[],

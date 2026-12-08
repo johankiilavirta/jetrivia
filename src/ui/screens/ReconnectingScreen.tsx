@@ -12,10 +12,6 @@ interface ReconnectingScreenProps {
   onCancel: () => void;
 }
 
-/** Shown while the app tries to get back into a game it was dropped from
- *  (locked phone, backgrounded app, flaky connection). Retries run behind
- *  this screen until they succeed, the room is confirmed gone, or the
- *  player cancels. */
 export function ReconnectingScreen(props: ReconnectingScreenProps) {
   const [dots, setDots] = useState(1);
 

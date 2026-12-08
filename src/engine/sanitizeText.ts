@@ -6,8 +6,6 @@
 export function sanitizeText(value: string): string {
   let text = value;
 
-  // Some records have been escaped twice, so decode at most twice. This keeps
-  // a legitimate escaped backslash from being stripped indefinitely.
   for (let pass = 0; pass < 2; pass++) {
     const decoded = text
       .replace(/\\u([0-9a-fA-F]{4})/g, (_match, hex: string) =>

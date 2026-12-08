@@ -21,8 +21,6 @@ export function splitPresenterClueText(text: string): PresentedClueText {
   let presenter = (introducedPresenter?.[1] ?? directPresenter?.[1] ?? '').trim();
   if (!presenter) return { presenter: null, clueText: text };
 
-  // One legacy direction describes an animation before naming its speaker.
-  // Avoid turning that full stage direction into an enormous badge.
   if (presenter.length > 64) {
     presenter = presenter.match(/\bas\s+(.+)$/i)?.[1]?.trim() ?? '';
   }

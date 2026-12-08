@@ -2,7 +2,6 @@ import { WebSocketTransport } from '../engine/webSocketTransport';
 import type { SessionControlMessage, SessionProvider, StartGameOptions } from './sessionProvider';
 import type { SessionAuthority } from './sessionAuthority';
 
-/** WebSocket relay implementation of the shared room/session lifecycle. */
 export class OnlineSessionProvider implements SessionProvider {
   readonly mode = 'online' as const;
   readonly ready: Promise<string>;

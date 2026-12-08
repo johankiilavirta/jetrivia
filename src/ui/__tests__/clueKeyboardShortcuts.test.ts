@@ -75,7 +75,6 @@ describe('handleClueKeyDown', () => {
     const onSkip = vi.fn();
     const setDismissed = vi.fn();
 
-    // Typing uppercases allowed characters, including P while keyboard is open.
     handleClueKeyDown(
       makeKey('p'),
       makeState({ showKeyboard: true, keyboardVisible: true, answer: '', onAnswerChange, onSkip }),
@@ -95,7 +94,6 @@ describe('handleClueKeyDown', () => {
     );
     expect(onAnswerChange).toHaveBeenCalledWith('H');
 
-    // ArrowDown and Enter with text lock; ArrowDown or Escape while empty dismisses.
     handleClueKeyDown(
       makeKey('ArrowDown'),
       makeState({ showKeyboard: true, keyboardVisible: true, answer: 'PARIS', onAnswerChange, onLockAnswer, setDismissed }),
@@ -122,8 +120,6 @@ describe('handleClueKeyDown', () => {
       makeState({ showKeyboard: true, keyboardVisible: true, answer: '', onAnswerChange, setDismissed }),
     );
     expect(setDismissed).toHaveBeenCalledTimes(2);
-
-    // ArrowUp and Space re-summon a dismissed keyboard.
     handleClueKeyDown(
       makeKey('ArrowUp'),
       makeState({ showKeyboard: true, dismissed: true, onAnswerChange, setDismissed }),
@@ -163,7 +159,6 @@ describe('handleClueKeyDown', () => {
     const onAnswerChange = vi.fn();
     const setDismissed = vi.fn();
 
-    // Non-digit on a dismissed number keyboard (e.g. Final Wager / Join Game) is ignored.
     handleClueKeyDown(
       makeKey('a'),
       makeState({ showKeyboard: true, dismissed: true, keyboardType: 'number', onAnswerChange, setDismissed }),
@@ -171,7 +166,6 @@ describe('handleClueKeyDown', () => {
     expect(onAnswerChange).not.toHaveBeenCalled();
     expect(setDismissed).not.toHaveBeenCalled();
 
-    // Digit pops up the keyboard and inserts the digit.
     handleClueKeyDown(
       makeKey('5'),
       makeState({ showKeyboard: true, dismissed: true, keyboardType: 'number', onAnswerChange, setDismissed }),

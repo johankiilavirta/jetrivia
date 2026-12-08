@@ -1,9 +1,7 @@
 export const DEFAULT_CLUE_FONT_SIZE = 26;
 export const DEFAULT_CLUE_LINE_HEIGHT = 38;
-// Presenter/video clues frequently include a long speaker direction before an
-// already-long clue. 16px was only a readability preference, but treating it
-// as a hard floor left those clues visibly overflowing the card. Keep a small
-// emergency floor for pathological data while allowing the fitter to finish.
+// Presenter clues can be very long. 8px is an emergency floor that still lets
+// the fitter finish instead of overflowing the card.
 export const MIN_CLUE_FONT_SIZE = 8;
 export const REVEAL_ANSWER_GAP = 28;
 
@@ -23,11 +21,6 @@ export function initialClueFontSearch(): ClueFontSearch {
   };
 }
 
-/**
- * Find the largest fitting integer font size with a bounded search. Long
- * presenter clues can need a large reduction; walking down one pixel per
- * native layout pass leaves oversized copy visible for several frames.
- */
 export function nextClueFontSearch(
   current: ClueFontSearch,
   renderedHeight: number,
@@ -97,10 +90,6 @@ export function nextClueFontSearch(
   };
 }
 
-/** The clue remains vertically centered while the answer appears below it,
- *  so the reveal needs matching clearance above and below that center line.
- *  The optional allowance exposes card padding below the measured body that
- *  the answer can safely occupy without crossing the clipped card edge. */
 export function clueHeightAvailableForReveal(
   bodyHeight: number,
   answerHeight: number,

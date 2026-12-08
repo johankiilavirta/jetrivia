@@ -1,10 +1,3 @@
-/**
- * Reusable bottom-sheet keyboard container with swipe-to-dismiss.
- *
- * Encapsulates the animated show/hide, PanResponder drag, and dismiss-layer
- * overlay that was previously duplicated across screens.
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -22,8 +15,9 @@ const SHEET_MAX_HEIGHT = 272;
 const SHEET_HEIGHT_PCT = 0.272;
 const SHEET_BOTTOM_OVERHANG = 56;
 const SHEET_RADIUS = 18;
-const DISMISS_THRESHOLD = 80;
-const DISMISS_VELOCITY = 0.5;
+const DISMISS_THRESHOLD_PX = 80;
+const DISMISS_VELOCITY_PX_PER_MS = 0.5;
+const FLICK_PROJECTION_MS = 120;
 
 export interface KeyboardSheetControls {
   visible: boolean;
@@ -32,12 +26,6 @@ export interface KeyboardSheetControls {
   close: () => void;
 }
 
-/**
- * Hook that manages keyboard sheet animation state.
- *
- * @param onOpen  Called when the sheet opens (use to scroll content into view).
- * @param onClose Called after the sheet finishes its close animation.
- */
 export function useKeyboardSheet(
   onOpen?: () => void,
   onClose?: () => void,
@@ -46,7 +34,6 @@ export function useKeyboardSheet(
   const [visible, setVisible] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  // Use refs so callbacks don't destabilize memoized values.
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const onCloseRef = useRef(onClose);
@@ -146,10 +133,10 @@ export function useKeyboardSheet(
       },
       onPanResponderRelease: (_e, g) => {
         if (visibleRef.current && g.dy > 0) {
-          const projected = g.dy + Math.max(0, g.vy) * 120;
+          const projected = g.dy + Math.max(0, g.vy) * FLICK_PROJECTION_MS;
           if (
-            g.dy > DISMISS_THRESHOLD ||
-            (g.dy > 24 && projected > DISMISS_THRESHOLD && g.vy > DISMISS_VELOCITY)
+            g.dy > DISMISS_THRESHOLD_PX ||
+            (g.dy > 24 && projected > DISMISS_THRESHOLD_PX && g.vy > DISMISS_VELOCITY_PX_PER_MS)
           ) {
             finishDismiss();
           } else {
@@ -175,7 +162,6 @@ export function useKeyboardSheet(
   );
 }
 
-/** Internal state passed to KeyboardSheet component. */
 interface RenderState {
   mounted: boolean;
   panelRise: Animated.AnimatedInterpolation<number>;
@@ -190,10 +176,6 @@ interface KeyboardSheetProps {
   children: React.ReactNode;
 }
 
-/**
- * Renders the dismiss overlay + animated bottom sheet.
- * Place at the end of your screen's root View.
- */
 export function KeyboardSheet({ controls, children }: KeyboardSheetProps) {
   const { visible, _render: r } = controls;
 

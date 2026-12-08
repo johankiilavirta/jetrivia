@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
 
-/** In-memory AsyncStorage stand-in (no native storage under vitest). */
 const storage = vi.hoisted(() => {
   const map = new Map<string, string>();
   return {
@@ -96,7 +95,7 @@ describe('sessionStore', () => {
     const state = createInitialState(['Alice', 'Bob'], 6);
     state.burnedClueIds = [0];
     saveSnapshotState(state, 'match-a', 123);
-    await vi.advanceTimersByTimeAsync(1000); // past the write debounce
+    await vi.advanceTimersByTimeAsync(1000);
     await saveSnapshotBoard(board, 'nearby');
 
     const snapshot = await loadSnapshot();

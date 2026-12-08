@@ -56,8 +56,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const clueTextOpacity = useRef(new Animated.Value(1)).current;
   const pageX = useRef(new Animated.Value(0)).current;
-  // Flipped to 0 the instant a committed swipe fires so chevrons vanish
-  // immediately rather than staying lit through the slide-out animation.
   const chevronVisible = useRef(new Animated.Value(1)).current;
   const exitDragRef = useRef(0);
   const exitDirectionRef = useRef<-1 | 1 | null>(null);
@@ -146,7 +144,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       return;
     }
     if (props.searching) {
-      // The code picks the transport, so name the room by its range.
       const mode = connectionModeForRoomCode(Number(codeRef.current));
       transitionClueText(mode ? `SEARCHING FOR ${ROOM_NAMES[mode]} ROOM` : 'SEARCHING FOR ROOM');
       return;
@@ -306,7 +303,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const returnToMenu = useCallback((direction: -1 | 1) => {
     if (leavingRef.current) return;
     leavingRef.current = true;
-    // Hide chevrons immediately so they don't stay lit through the slide-out.
     chevronVisible.setValue(0);
     Animated.timing(pageX, {
       toValue: direction * width,
@@ -446,8 +442,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
 
       {expanded && (
         <>
-          {/* Wrapper zeroed immediately on commit so chevrons vanish before the
-              slide-out animation runs (avoids clamped-opacity flash). */}
           <HorizontalExitChevrons
             pageX={pageX}
             commitDistance={EXIT_COMMIT_DISTANCE}

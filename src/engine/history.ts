@@ -24,7 +24,6 @@ export function dispatch(
   opts: DispatchOptions = {},
 ): GameHistory {
   const next = reducer(history.current, action);
-  // If state didn't change (invalid action), don't push to history
   if (next === history.current) return history;
   if (opts.transient) {
     return { current: next, past: history.past, future: history.future };
