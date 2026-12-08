@@ -54,11 +54,48 @@ function rejoinedSession(session: SavedSession, authority: SessionAuthority | nu
   return { ...session, ...(authority ?? {}), isHost: false };
 }
 
-interface ReconnectControl {
+/** One reconnect: guest rejoin attempts until the room answers, a local
+ *  guest's promote deadline passes, or something cancels it. */
+interface ReconnectRun {
+  session: SavedSession;
+  isLocal: boolean;
+  /** A local guest keeps the game on screen instead of showing "reconnecting". */
+  keepGameMounted: boolean;
+  /** Once past this time, a failed attempt promotes to host instead of retrying. */
+  promoteAfter: number | null;
   cancelled: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   welcomeTimer: ReturnType<typeof setTimeout> | null;
   promoteTimer: ReturnType<typeof setTimeout> | null;
+}
+
+/** One guest join within a ReconnectRun, on its own transport. */
+interface RejoinAttempt {
+  run: ReconnectRun;
+  transport: SessionProvider;
+  /** The attempt rejoined or was abandoned; later errors are ordinary disconnects. */
+  settled: boolean;
+  syncingGame: boolean;
+}
+
+/** One create or join started by connect(); the next connect supersedes it. */
+interface ConnectAttempt {
+  generation: number;
+  action: 'create' | { join: number };
+  kind: 'create' | 'join';
+  options: SessionConnectOptions;
+  textToSpeechEnabled: boolean;
+  /** A promoted local host keeps the game on screen while it re-hosts. */
+  keepGameMounted: boolean;
+  transport: SessionProvider;
+  roomCode: number;
+  roomAuthority: SessionAuthority | null;
+  /** The room answered, so the connect timeout no longer applies. */
+  roomSettled: boolean;
+  /** The kept-mounted game got its first state, so failures stop abandoning it. */
+  keptMountedGameUp: boolean;
+  joinLobbyNotified: boolean;
+  timeout: ReturnType<typeof setTimeout> | null;
 }
 
 export class SessionController {
@@ -86,7 +123,7 @@ export class SessionController {
   private pendingGameScreen: Extract<SessionScreen, { type: 'game' }> | null = null;
   private resumeAvailable = false;
 
-  private reconnectCtl: ReconnectControl | null = null;
+  private reconnectRun: ReconnectRun | null = null;
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
   private connectGeneration = 0;
   private disposed = false;
@@ -202,11 +239,11 @@ export class SessionController {
   }
 
   cancelReconnect(): void {
-    const ctl = this.reconnectCtl;
-    if (!ctl) return;
-    ctl.cancelled = true;
-    this.clearReconnectTimers(ctl);
-    this.reconnectCtl = null;
+    const run = this.reconnectRun;
+    if (!run) return;
+    run.cancelled = true;
+    this.clearReconnectTimers(run);
+    this.reconnectRun = null;
   }
 
   disconnect(): void {
@@ -473,224 +510,236 @@ export class SessionController {
 
     const shouldPromote = isLocal && !session.isHost;
     const promoteDelayMs = options.promoteDelayMs ?? this.timings.localFailoverPromoteMs;
-    const promoteAfter = shouldPromote ? this.now() + promoteDelayMs : null;
 
-    const ctl: ReconnectControl = {
+    const run: ReconnectRun = {
+      session,
+      isLocal,
+      keepGameMounted,
+      promoteAfter: shouldPromote ? this.now() + promoteDelayMs : null,
       cancelled: false,
       timer: null,
       welcomeTimer: null,
       promoteTimer: null,
     };
-    this.reconnectCtl = ctl;
+    this.reconnectRun = run;
     if (!keepGameMounted) {
       this.screen = { type: 'reconnecting', roomCode: session.roomCode };
       this.emitState();
     }
 
-    const isActiveReconnect = () => !this.disposed && this.reconnectCtl === ctl && !ctl.cancelled;
-
-    const finishReconnect = () => {
-      this.clearReconnectTimers(ctl);
-      if (this.reconnectCtl === ctl) this.reconnectCtl = null;
-    };
-
-    const promote = () => {
-      if (!isActiveReconnect()) return;
-      ctl.cancelled = true;
-      finishReconnect();
-      this.transport?.stop();
-      this.transport = null;
-      if (keepGameMounted) {
-        this.localRecovery = 'promoting';
-        if (!this.gameSnapshot?.state) {
-          this.emitState();
-        }
-      }
-      this.promoteToHost(session);
-    };
-
     // Immediate promotion: skip creating a guest session that a 0ms timer would
     // immediately tear down.
     if (shouldPromote && promoteDelayMs === 0) {
-      promote();
+      this.promoteFromRun(run);
       return;
     }
     if (shouldPromote) {
-      ctl.promoteTimer = setTimeout(promote, promoteDelayMs);
+      run.promoteTimer = setTimeout(() => this.promoteFromRun(run), promoteDelayMs);
     }
 
-    const giveUp = () => {
-      if (!isActiveReconnect()) return;
-      ctl.cancelled = true;
-      finishReconnect();
-      this.transport?.stop();
-      this.transport = null;
-      this.localRecovery = 'none';
-      this.resetToMenu();
-    };
+    this.startRejoinAttempt(run);
+  }
 
-    const attempt = () => {
-      if (!isActiveReconnect()) return;
-      const transport = this.mountTransport(
-        session.mode,
-        'guest',
-        session.relayHost,
-        session.relayPort,
-      );
-      let settled = false;
-      let syncingGame = false;
+  private isActiveRun(run: ReconnectRun): boolean {
+    return !this.disposed && this.reconnectRun === run && !run.cancelled;
+  }
 
-      const clearWelcomeTimeout = () => {
-        if (ctl.welcomeTimer != null) {
-          clearTimeout(ctl.welcomeTimer);
-          ctl.welcomeTimer = null;
-        }
-      };
+  private finishRun(run: ReconnectRun): void {
+    this.clearReconnectTimers(run);
+    if (this.reconnectRun === run) this.reconnectRun = null;
+  }
 
-      const retry = () => {
-        if (!isActiveReconnect() || settled) return;
-        settled = true;
-        clearWelcomeTimeout();
+  /** Stop rejoining and take over the room as host. */
+  private promoteFromRun(run: ReconnectRun): void {
+    if (!this.isActiveRun(run)) return;
+    run.cancelled = true;
+    this.finishRun(run);
+    this.transport?.stop();
+    this.transport = null;
+    if (run.keepGameMounted) {
+      this.localRecovery = 'promoting';
+      if (!this.gameSnapshot?.state) {
+        this.emitState();
+      }
+    }
+    this.promoteToHost(run.session);
+  }
+
+  private giveUpRun(run: ReconnectRun): void {
+    if (!this.isActiveRun(run)) return;
+    run.cancelled = true;
+    this.finishRun(run);
+    this.transport?.stop();
+    this.transport = null;
+    this.localRecovery = 'none';
+    this.resetToMenu();
+  }
+
+  /** Join the room as a guest on a fresh transport. */
+  private startRejoinAttempt(run: ReconnectRun): void {
+    if (!this.isActiveRun(run)) return;
+    const { session } = run;
+    const transport = this.mountTransport(
+      session.mode,
+      'guest',
+      session.relayHost,
+      session.relayPort,
+    );
+    const attempt: RejoinAttempt = { run, transport, settled: false, syncingGame: false };
+    const isCurrentTransport = () => !this.disposed && this.transport === transport;
+
+    run.welcomeTimer = setTimeout(
+      () => this.retryRejoin(attempt),
+      run.isLocal ? this.timings.localConnectionTimeoutMs : this.timings.connectionTimeoutMs,
+    );
+
+    transport.onError(() => {
+      if (!isCurrentTransport()) return;
+      if (!attempt.settled) {
+        if (this.isActiveRun(run)) this.retryRejoin(attempt);
+      } else {
+        this.handleSocketLost();
+      }
+    });
+
+    transport.onPeerDisconnected(() => {
+      if (!isCurrentTransport()) return;
+      if (this.isActiveRun(run)) {
+        this.retryRejoin(attempt);
+        return;
+      }
+      this.handlePeerDisconnected();
+    });
+
+    this.bindOnlinePeerConnected(transport, session.mode, isCurrentTransport);
+
+    transport.onControlMessage((msg) => {
+      if (!isCurrentTransport()) return;
+      this.onRejoinControl(attempt, msg);
+    });
+
+    void transport.ready.then((peerId) => {
+      if (!this.isActiveRun(run)) {
         transport.stop();
-        if (promoteAfter != null && this.now() >= promoteAfter) {
-          promote();
-          return;
-        }
-        ctl.timer = setTimeout(attempt, this.timings.reconnectRetryMs);
-      };
+        return;
+      }
+      this.myPeerId = peerId;
+      transport.joinRoom(session.roomCode, session.playerName, pickAuthority(session));
+    });
+  }
 
-      ctl.welcomeTimer = setTimeout(
-        retry,
-        isLocal ? this.timings.localConnectionTimeoutMs : this.timings.connectionTimeoutMs,
-      );
+  /** Abandon this attempt: promote once the deadline has passed, else try again shortly. */
+  private retryRejoin(attempt: RejoinAttempt): void {
+    const { run } = attempt;
+    if (!this.isActiveRun(run) || attempt.settled) return;
+    attempt.settled = true;
+    this.clearWelcomeTimeout(run);
+    attempt.transport.stop();
+    if (run.promoteAfter != null && this.now() >= run.promoteAfter) {
+      this.promoteFromRun(run);
+      return;
+    }
+    run.timer = setTimeout(() => this.startRejoinAttempt(run), this.timings.reconnectRetryMs);
+  }
 
-      transport.onError(() => {
-        if (this.disposed || this.transport !== transport) return;
-        if (!settled) {
-          if (isActiveReconnect()) retry();
+  private clearWelcomeTimeout(run: ReconnectRun): void {
+    if (run.welcomeTimer != null) {
+      clearTimeout(run.welcomeTimer);
+      run.welcomeTimer = null;
+    }
+  }
+
+  private onRejoinControl(attempt: RejoinAttempt, msg: SessionControlMessage): void {
+    const { run } = attempt;
+    if (this.applyConnectionSignal(msg, this.session ?? run.session)) return;
+    switch (msg.type) {
+      case 'player-kicked':
+        this.finishRun(run);
+        this.emit({ type: 'leave-requested' });
+        break;
+      case 'game-started':
+        if (this.isActiveRun(run)) this.onRejoinGameStarted(attempt, msg);
+        break;
+      case 'lobby-update':
+        if (this.isActiveRun(run)) this.onRejoinLobbyUpdate(attempt, msg);
+        break;
+      case 'room-error':
+        if (!this.isActiveRun(run)) return;
+        if (run.isLocal) {
+          this.retryRejoin(attempt);
         } else {
-          this.handleSocketLost();
+          attempt.settled = true;
+          this.clearWelcomeTimeout(run);
+          this.giveUpRun(run);
         }
-      });
+        break;
+    }
+  }
 
-      transport.onPeerDisconnected(() => {
-        if (this.disposed || this.transport !== transport) return;
-        if (isActiveReconnect()) {
-          retry();
-          return;
+  private onRejoinGameStarted(attempt: RejoinAttempt, msg: SessionControlMessage): void {
+    const { run, transport } = attempt;
+    const incomingAuthority = authorityFromMessage(msg);
+    if (incomingAuthority && isStaleAuthorityForSession(incomingAuthority, run.session)) {
+      this.retryRejoin(attempt);
+      return;
+    }
+    if (attempt.syncingGame) return;
+    attempt.syncingGame = true;
+    if (run.timer != null) clearTimeout(run.timer);
+    this.clearWelcomeTimeout(run);
+
+    const joinedSession = rejoinedSession(run.session, incomingAuthority);
+    // The first state update must arrive in time, or this attempt retries.
+    run.timer = setTimeout(() => {
+      run.timer = null;
+      this.retryRejoin(attempt);
+    }, this.timings.connectionTimeoutMs);
+
+    this.attachGameTransport(transport, msg, run.session.roomCode, {
+      isActive: () => !this.disposed && this.transport === transport,
+      onBeforeFirstUpdate: () => {
+        if (!this.isActiveRun(run) || attempt.settled) return false;
+        attempt.settled = true;
+        this.finishRun(run);
+        this.localRecovery = 'none';
+        this.peerConnectionStatus = 'connected';
+        this.adoptSession(joinedSession);
+        return true;
+      },
+      onFirstUpdate: (gameScreen) => {
+        this.screen = gameScreen;
+        this.emitState();
+        if (run.keepGameMounted) {
+          transport.send(gameScreen.serverPeerId, JSON.stringify({ type: 'CLIENT_SCREEN_READY' }));
         }
-        this.handlePeerDisconnected();
-      });
+      },
+      persistBoardMode: joinedSession.mode,
+      preserveExistingBoard: true,
+    });
+    this.emitState();
+  }
 
-      this.bindOnlinePeerConnected(
-        transport,
-        session.mode,
-        () => !this.disposed && this.transport === transport,
-      );
-
-      transport.onControlMessage((msg) => {
-        if (this.disposed || this.transport !== transport) return;
-        if (this.applyConnectionSignal(msg, this.session ?? session)) return;
-        switch (msg.type) {
-          case 'player-kicked':
-            finishReconnect();
-            this.emit({ type: 'leave-requested' });
-            break;
-          case 'game-started': {
-            if (!isActiveReconnect()) return;
-            const incomingAuthority = authorityFromMessage(msg);
-            if (
-              incomingAuthority &&
-              isStaleAuthorityForSession(incomingAuthority, session)
-            ) {
-              retry();
-              return;
-            }
-            if (syncingGame) break;
-            syncingGame = true;
-            if (ctl.timer != null) clearTimeout(ctl.timer);
-            clearWelcomeTimeout();
-
-            const joinedSession = rejoinedSession(session, incomingAuthority);
-            ctl.timer = setTimeout(() => {
-              ctl.timer = null;
-              retry();
-            }, this.timings.connectionTimeoutMs);
-
-            this.attachGameTransport(transport, msg, session.roomCode, {
-              isActive: () => !this.disposed && this.transport === transport,
-              onBeforeFirstUpdate: () => {
-                if (!isActiveReconnect() || settled) return false;
-                settled = true;
-                finishReconnect();
-                this.localRecovery = 'none';
-                this.peerConnectionStatus = 'connected';
-                this.adoptSession(joinedSession);
-                return true;
-              },
-              onFirstUpdate: (gameScreen) => {
-                this.screen = gameScreen;
-                this.emitState();
-                if (keepGameMounted) {
-                  transport.send(gameScreen.serverPeerId, JSON.stringify({ type: 'CLIENT_SCREEN_READY' }));
-                }
-              },
-              persistBoardMode: joinedSession.mode,
-              preserveExistingBoard: true,
-            });
-            this.emitState();
-            break;
-          }
-          case 'lobby-update': {
-            if (!isActiveReconnect()) return;
-            const incomingAuthority = authorityFromMessage(msg);
-            if (
-              incomingAuthority &&
-              isStaleAuthorityForSession(incomingAuthority, session)
-            ) {
-              retry();
-              return;
-            }
-            settled = true;
-            clearWelcomeTimeout();
-            finishReconnect();
-            this.localRecovery = 'none';
-            this.peerConnectionStatus = 'connected';
-            this.adoptSession(rejoinedSession(session, incomingAuthority));
-            this.lobbyPlayers = msg.players as SessionLobbyPlayer[];
-            this.screen = { type: 'lobby', roomCode: session.roomCode, isHost: false };
-            this.emitState();
-            break;
-          }
-          case 'room-error':
-            if (!isActiveReconnect()) return;
-            if (isLocal) {
-              retry();
-            } else {
-              settled = true;
-              clearWelcomeTimeout();
-              giveUp();
-            }
-            break;
-        }
-      });
-
-      void transport.ready.then((peerId) => {
-        if (!isActiveReconnect()) {
-          transport.stop();
-          return;
-        }
-        this.myPeerId = peerId;
-        transport.joinRoom(session.roomCode, session.playerName, pickAuthority(session));
-      });
-    };
-
-    attempt();
+  private onRejoinLobbyUpdate(attempt: RejoinAttempt, msg: SessionControlMessage): void {
+    const { run } = attempt;
+    const incomingAuthority = authorityFromMessage(msg);
+    if (incomingAuthority && isStaleAuthorityForSession(incomingAuthority, run.session)) {
+      this.retryRejoin(attempt);
+      return;
+    }
+    attempt.settled = true;
+    this.clearWelcomeTimeout(run);
+    this.finishRun(run);
+    this.localRecovery = 'none';
+    this.peerConnectionStatus = 'connected';
+    this.adoptSession(rejoinedSession(run.session, incomingAuthority));
+    this.lobbyPlayers = msg.players as SessionLobbyPlayer[];
+    this.screen = { type: 'lobby', roomCode: run.session.roomCode, isHost: false };
+    this.emitState();
   }
 
   connect(action: 'create' | { join: number }, options: SessionConnectOptions): void {
     if (this.disposed) return;
-    const { mode, playerName, relayHost, relayPort } = options;
+    const { mode, relayHost, relayPort } = options;
     const textToSpeechEnabled = options.textToSpeechEnabled ?? this.lastTtsEnabled;
     this.lastTtsEnabled = textToSpeechEnabled;
 
@@ -705,12 +754,7 @@ export class SessionController {
     this.dropTransport();
     this.localRecovery = keepGameMounted ? 'promoting' : 'none';
     this.peerConnectionStatus = keepGameMounted ? 'remote-disconnected' : 'connected';
-
-    const attemptGen = this.connectGeneration;
-    const isCancelled = () =>
-      this.disposed ||
-      this.connectGeneration !== attemptGen ||
-      (options.isCancelled?.() ?? false);
+    const generation = this.connectGeneration;
 
     this.pendingResume = options.resume ?? null;
     this.pendingGameScreen = null;
@@ -724,9 +768,6 @@ export class SessionController {
     this.lobbyError = null;
     this.joinError = null;
 
-    let roomCode = action !== 'create' ? action.join : 0;
-    let roomAuthority = options.authority ?? null;
-
     if (action === 'create' && !keepGameMounted) {
       this.screen = { type: 'lobby', roomCode: 0, isHost: true };
     }
@@ -737,256 +778,334 @@ export class SessionController {
       relayHost,
       relayPort,
     );
-
-    let keptMountedGameUp = false;
-    const abandonKeptMountedRecovery = (message: string): boolean => {
-      if (!keepGameMounted || keptMountedGameUp) return false;
-      this.localRecovery = 'none';
-      this.peerConnectionStatus = 'connected';
-      this.lobbyError = message;
-      if (this.transport === transport) this.transport = null;
-      this.myPeerId = null;
-      transport.stop();
-      this.resetToMenu(this.deps.persistence.enabled);
-      return true;
+    const attempt: ConnectAttempt = {
+      generation,
+      action,
+      kind: action === 'create' ? 'create' : 'join',
+      options,
+      textToSpeechEnabled,
+      keepGameMounted,
+      transport,
+      roomCode: action !== 'create' ? action.join : 0,
+      roomAuthority: options.authority ?? null,
+      roomSettled: false,
+      keptMountedGameUp: false,
+      joinLobbyNotified: false,
+      timeout: null,
     };
+    this.runConnectAttempt(attempt);
+  }
 
-    const buildSession = (
-      code: number,
-      authority: SessionAuthority,
-      isHost: boolean,
-      matchInstanceId: string,
-      matchStartedAt: number,
-    ): SavedSession => ({
+  /** Listen to the attempt's transport, start its timeout, and create or join once it is ready. */
+  private runConnectAttempt(attempt: ConnectAttempt): void {
+    const { transport, options } = attempt;
+    transport.onError((err) => {
+      if (!this.isCancelledAttempt(attempt)) this.onConnectError(attempt, err);
+    });
+    transport.onPeerDisconnected(() => {
+      if (!this.isCancelledAttempt(attempt)) this.handlePeerDisconnected();
+    });
+    this.bindOnlinePeerConnected(transport, options.mode, () => !this.isCancelledAttempt(attempt));
+
+    attempt.timeout = setTimeout(
+      () => this.onConnectTimeout(attempt),
+      options.timeoutMs ?? this.timings.connectionTimeoutMs,
+    );
+    this.connectTimeout = attempt.timeout;
+
+    transport.onMessage((_peerId, message) => {
+      if (!this.isCancelledAttempt(attempt)) this.onLobbyMessage(message);
+    });
+    transport.onControlMessage((msg) => {
+      if (!this.isCancelledAttempt(attempt)) this.onConnectControl(attempt, msg);
+    });
+
+    void transport.ready
+      .then((peerId) => this.onConnectReady(attempt, peerId))
+      .catch((error: unknown) => this.onConnectStartFailed(attempt, error));
+  }
+
+  private isCancelledAttempt(attempt: ConnectAttempt): boolean {
+    return (
+      this.disposed ||
+      this.connectGeneration !== attempt.generation ||
+      (attempt.options.isCancelled?.() ?? false)
+    );
+  }
+
+  private onConnectReady(attempt: ConnectAttempt, peerId: string): void {
+    const { action, options, transport } = attempt;
+    if (this.isCancelledAttempt(attempt)) {
+      transport.stop();
+      return;
+    }
+    if (action === 'create') this.clearAttemptTimeout(attempt);
+    this.myPeerId = peerId;
+    if (action === 'create') {
+      transport.createRoom(
+        options.playerName,
+        options.requestedRoomCode,
+        attempt.roomAuthority ?? undefined,
+        options.candidate ? { candidate: true } : undefined,
+      );
+    } else {
+      transport.joinRoom(action.join, options.playerName, attempt.roomAuthority ?? undefined);
+    }
+  }
+
+  private onConnectStartFailed(attempt: ConnectAttempt, error: unknown): void {
+    if (this.isCancelledAttempt(attempt)) return;
+    const message = error instanceof Error ? error.message : 'Could not start session';
+    if (this.abandonKeptMountedRecovery(attempt, message)) return;
+    this.recordConnectFailure(attempt, message);
+    this.notifyConnectFailure(attempt, message);
+  }
+
+  private onConnectError(attempt: ConnectAttempt, err: string): void {
+    this.deps.onWarn?.(`Session ${attempt.kind} failed in ${attempt.options.mode} mode: ${err}`);
+    if (this.abandonKeptMountedRecovery(attempt, err)) return;
+    if (this.screen.type === 'lobby' && !this.screen.isHost) {
+      this.emit({ type: 'leave-requested' });
+      return;
+    }
+    if (this.screen.type === 'game') {
+      this.handleSocketLost();
+      return;
+    }
+    this.recordConnectFailure(attempt, err);
+    this.notifyConnectFailure(attempt, err);
+  }
+
+  private onConnectTimeout(attempt: ConnectAttempt): void {
+    if (this.connectTimeout === attempt.timeout) this.connectTimeout = null;
+    if (this.isCancelledAttempt(attempt) || attempt.roomSettled) return;
+    const err = this.deps.connectionTimeoutMessage(attempt.options.mode);
+    this.deps.onWarn?.(`Session ${attempt.kind} timed out in ${attempt.options.mode} mode`);
+    if (this.abandonKeptMountedRecovery(attempt, err)) return;
+    this.recordConnectFailure(attempt, err);
+    attempt.transport.stop();
+    this.notifyConnectFailure(attempt, err);
+  }
+
+  private clearAttemptTimeout(attempt: ConnectAttempt): void {
+    if (attempt.timeout != null) clearTimeout(attempt.timeout);
+    if (this.connectTimeout === attempt.timeout) this.connectTimeout = null;
+  }
+
+  /** The room answered, so the connect timeout no longer applies. */
+  private settleRoom(attempt: ConnectAttempt): void {
+    attempt.roomSettled = true;
+    this.clearAttemptTimeout(attempt);
+  }
+
+  /** A failed join reports on the join screen; a failed create in the lobby. */
+  private recordConnectFailure(attempt: ConnectAttempt, message: string): void {
+    if (attempt.kind === 'join') {
+      this.joinSearching = false;
+      this.joinError = message;
+    } else {
+      this.lobbyError = message;
+    }
+  }
+
+  private notifyConnectFailure(attempt: ConnectAttempt, message: string): void {
+    this.emitState();
+    this.emit({ type: 'connect-failed', action: attempt.kind, message });
+  }
+
+  /**
+   * A promoted host that fails before its game comes back up has nothing to
+   * show: return to the menu. Returns false when that doesn't apply.
+   */
+  private abandonKeptMountedRecovery(attempt: ConnectAttempt, message: string): boolean {
+    if (!attempt.keepGameMounted || attempt.keptMountedGameUp) return false;
+    this.localRecovery = 'none';
+    this.peerConnectionStatus = 'connected';
+    this.lobbyError = message;
+    if (this.transport === attempt.transport) this.transport = null;
+    this.myPeerId = null;
+    attempt.transport.stop();
+    this.resetToMenu(this.deps.persistence.enabled);
+    return true;
+  }
+
+  private savedSessionFor(
+    attempt: ConnectAttempt,
+    fields: {
+      roomCode: number;
+      authority: SessionAuthority;
+      isHost: boolean;
+      matchInstanceId: string;
+      matchStartedAt: number;
+    },
+  ): SavedSession {
+    const { mode, playerName, relayHost, relayPort } = attempt.options;
+    return {
       mode,
-      roomCode: code,
+      roomCode: fields.roomCode,
       playerName,
       relayHost,
       relayPort,
-      ...authority,
-      isHost,
-      matchInstanceId,
-      matchStartedAt,
+      ...fields.authority,
+      isHost: fields.isHost,
+      matchInstanceId: fields.matchInstanceId,
+      matchStartedAt: fields.matchStartedAt,
       savedAt: this.now(),
-    });
-    const actionKind = action === 'create' ? 'create' : 'join';
-    /** A failed join reports on the join screen; a failed create in the lobby. */
-    const recordFailure = (message: string): void => {
-      if (actionKind === 'join') {
-        this.joinSearching = false;
-        this.joinError = message;
-      } else {
-        this.lobbyError = message;
-      }
     };
-    const notifyFailure = (message: string): void => {
-      this.emitState();
-      this.emit({ type: 'connect-failed', action: actionKind, message });
-    };
+  }
 
-    transport.onError((err) => {
-      if (isCancelled()) return;
-      this.deps.onWarn?.(`Session ${actionKind} failed in ${mode} mode: ${err}`);
-      if (abandonKeptMountedRecovery(err)) return;
-      if (this.screen.type === 'lobby' && !this.screen.isHost) {
+  private onLobbyMessage(message: string): void {
+    try {
+      const msg = JSON.parse(message) as { type?: string };
+      if (msg.type === 'LOBBY_KICK' && this.screen.type === 'lobby') {
         this.emit({ type: 'leave-requested' });
-        return;
       }
-      if (this.screen.type === 'game') {
-        this.handleSocketLost();
-        return;
-      }
-      recordFailure(err);
-      notifyFailure(err);
-    });
+    } catch {
+      // not a JSON lobby control message — ignore
+    }
+  }
 
-    transport.onPeerDisconnected(() => {
-      if (isCancelled()) return;
-      this.handlePeerDisconnected();
-    });
+  private onConnectControl(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    if (this.applyConnectionSignal(msg, this.session)) return;
+    switch (msg.type) {
+      case 'player-kicked':
+        this.settleRoom(attempt);
+        this.emit({ type: 'leave-requested' });
+        break;
+      case 'room-created':
+        this.onRoomCreated(attempt, msg);
+        break;
+      case 'lobby-update':
+        this.onConnectLobbyUpdate(attempt, msg);
+        break;
+      case 'game-started':
+        this.onConnectGameStarted(attempt, msg);
+        break;
+      case 'authority-committed':
+        this.onAuthorityCommitted(attempt, msg);
+        break;
+      case 'superseded-host':
+        this.onSupersededHost(attempt, msg);
+        break;
+      case 'room-error':
+        this.onConnectRoomError(attempt, msg);
+        break;
+    }
+  }
 
-    this.bindOnlinePeerConnected(transport, mode, () => !isCancelled());
+  private onRoomCreated(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    this.settleRoom(attempt);
+    attempt.roomCode = msg.roomCode as number;
+    attempt.roomAuthority = authorityFromMessage(msg) ?? attempt.roomAuthority;
+    if (!attempt.keepGameMounted) {
+      this.screen = { type: 'lobby', roomCode: attempt.roomCode, isHost: true };
+    }
+    this.lobbyError = null;
+    this.emit({ type: 'room-created', roomCode: attempt.roomCode, keepGameMounted: attempt.keepGameMounted });
+    this.emitState();
+    if (attempt.options.autoStart && this.pendingResume) {
+      attempt.transport.startGame({
+        textToSpeechEnabled: attempt.textToSpeechEnabled,
+        resume: {
+          state: this.pendingResume.state,
+          board: this.pendingResume.board,
+        },
+      });
+    }
+  }
 
-    let roomSettled = false;
-    let joinLobbyNotified = false;
-    const timeout = setTimeout(() => {
-      if (this.connectTimeout === timeout) this.connectTimeout = null;
-      if (isCancelled() || roomSettled) return;
-      const err = this.deps.connectionTimeoutMessage(mode);
-      this.deps.onWarn?.(`Session ${actionKind} timed out in ${mode} mode`);
-      if (abandonKeptMountedRecovery(err)) return;
-      recordFailure(err);
-      transport.stop();
-      notifyFailure(err);
-    }, options.timeoutMs ?? this.timings.connectionTimeoutMs);
-    this.connectTimeout = timeout;
+  private onConnectLobbyUpdate(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    this.settleRoom(attempt);
+    attempt.roomAuthority = authorityFromMessage(msg) ?? attempt.roomAuthority;
+    this.lobbyPlayers = msg.players as SessionLobbyPlayer[];
+    this.lobbyError = null;
+    this.emitState();
+    if (attempt.action !== 'create' && !attempt.joinLobbyNotified) {
+      attempt.joinLobbyNotified = true;
+      this.emit({ type: 'join-lobby-ready', roomCode: attempt.action.join });
+    }
+  }
 
-    const clearAttemptTimeout = () => {
-      clearTimeout(timeout);
-      if (this.connectTimeout === timeout) this.connectTimeout = null;
-    };
-
-    transport.onMessage((_peerId, message) => {
-      if (isCancelled()) return;
-      try {
-        const msg = JSON.parse(message) as { type?: string };
-        if (msg.type === 'LOBBY_KICK' && this.screen.type === 'lobby') {
-          this.emit({ type: 'leave-requested' });
+  private onConnectGameStarted(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    this.attachGameTransport(attempt.transport, msg, attempt.roomCode, {
+      isActive: () => !this.isCancelledAttempt(attempt),
+      onFirstUpdate: (gameScreen) => {
+        attempt.keptMountedGameUp = true;
+        this.localRecovery = 'none';
+        if (this.screen.type === 'lobby') {
+          this.pendingGameScreen = gameScreen;
+          this.lobbyFadingOut = true;
+        } else {
+          this.screen = gameScreen;
         }
-      } catch {
-        // not a JSON lobby control message — ignore
-      }
+        this.emitState();
+      },
     });
+    if (this.deps.persistence.enabled) {
+      const authority =
+        authorityFromMessage(msg) ??
+        attempt.roomAuthority ?? {
+          roomId: createRoomId(),
+          epoch: 1,
+          leaderId: createLeaderId(),
+        };
+      attempt.roomAuthority = authority;
+      const nextSession = this.savedSessionFor(attempt, {
+        roomCode: attempt.roomCode,
+        authority,
+        isHost: attempt.action === 'create',
+        matchInstanceId: this.matchRecorder.getMatchId() ?? authority.roomId,
+        matchStartedAt: this.matchRecorder.getMatchStartedAt(),
+      });
+      this.matchRecorder.setMatchId(nextSession.matchInstanceId);
+      this.session = nextSession;
+    }
+    this.emitState();
+  }
 
-    transport.onControlMessage((msg) => {
-      if (isCancelled()) return;
-      if (this.applyConnectionSignal(msg, this.session)) return;
-      switch (msg.type) {
-        case 'player-kicked':
-          roomSettled = true;
-          clearAttemptTimeout();
-          this.emit({ type: 'leave-requested' });
-          break;
-        case 'room-created':
-          roomSettled = true;
-          clearAttemptTimeout();
-          roomCode = msg.roomCode as number;
-          roomAuthority = authorityFromMessage(msg) ?? roomAuthority;
-          if (!keepGameMounted) {
-            this.screen = { type: 'lobby', roomCode, isHost: true };
-          }
-          this.lobbyError = null;
-          this.emit({ type: 'room-created', roomCode, keepGameMounted });
-          this.emitState();
-          if (options.autoStart && this.pendingResume) {
-            transport.startGame({
-              textToSpeechEnabled,
-              resume: {
-                state: this.pendingResume.state,
-                board: this.pendingResume.board,
-              },
-            });
-          }
-          break;
-        case 'lobby-update':
-          roomSettled = true;
-          clearAttemptTimeout();
-          roomAuthority = authorityFromMessage(msg) ?? roomAuthority;
-          this.lobbyPlayers = msg.players as SessionLobbyPlayer[];
-          this.lobbyError = null;
-          this.emitState();
-          if (action !== 'create' && !joinLobbyNotified) {
-            joinLobbyNotified = true;
-            const joinedCode = action.join;
-            this.emit({ type: 'join-lobby-ready', roomCode: joinedCode });
-          }
-          break;
-        case 'game-started': {
-          this.attachGameTransport(transport, msg, roomCode, {
-            isActive: () => !isCancelled(),
-            onFirstUpdate: (gameScreen) => {
-              keptMountedGameUp = true;
-              this.localRecovery = 'none';
-              if (this.screen.type === 'lobby') {
-                this.pendingGameScreen = gameScreen;
-                this.lobbyFadingOut = true;
-              } else {
-                this.screen = gameScreen;
-              }
-              this.emitState();
-            },
-          });
-          if (this.deps.persistence.enabled) {
-            roomAuthority =
-              authorityFromMessage(msg) ??
-              roomAuthority ?? {
-                roomId: createRoomId(),
-                epoch: 1,
-                leaderId: createLeaderId(),
-              };
-            const nextSession = buildSession(
-              roomCode,
-              roomAuthority,
-              action === 'create',
-              this.matchRecorder.getMatchId() ?? roomAuthority.roomId,
-              this.matchRecorder.getMatchStartedAt(),
-            );
-            this.matchRecorder.setMatchId(nextSession.matchInstanceId);
-            this.session = nextSession;
-          }
-          this.emitState();
-          break;
-        }
-        case 'authority-committed': {
-          const incomingAuthority = authorityFromMessage(msg);
-          const current = this.session;
-          if (
-            !incomingAuthority ||
-            !current ||
-            incomingAuthority.roomId !== current.roomId ||
-            incomingAuthority.epoch <= current.epoch
-          ) break;
-          roomAuthority = incomingAuthority;
-          this.adoptSession({ ...current, ...incomingAuthority });
-          this.emitState();
-          break;
-        }
-        case 'superseded-host': {
-          const incomingAuthority = authorityFromMessage(msg);
-          const code = typeof msg.roomCode === 'number' ? msg.roomCode : roomCode;
-          if (!incomingAuthority || !isLocalSessionMode(mode) || code <= 0) return;
-          const reconnectSession = buildSession(
-            code,
-            incomingAuthority,
-            false,
-            this.session?.matchInstanceId ?? incomingAuthority.roomId,
-            this.session?.matchStartedAt ?? this.matchRecorder.getMatchStartedAt(),
-          );
-          this.reconnect(reconnectSession, {
-            keepGameMounted: true,
-            promoteDelayMs: this.timings.demotionPromoteGraceMs,
-            textToSpeechEnabled,
-          });
-          break;
-        }
-        case 'room-error':
-          roomSettled = true;
-          clearAttemptTimeout();
-          if (abandonKeptMountedRecovery(msg.message as string)) return;
-          if (this.screen.type === 'lobby' && !this.screen.isHost) {
-            this.emit({ type: 'leave-requested' });
-            return;
-          }
-          recordFailure(msg.message as string);
-          this.emitState();
-          break;
-      }
-    });
+  private onAuthorityCommitted(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    const incomingAuthority = authorityFromMessage(msg);
+    const current = this.session;
+    if (
+      !incomingAuthority ||
+      !current ||
+      incomingAuthority.roomId !== current.roomId ||
+      incomingAuthority.epoch <= current.epoch
+    ) return;
+    attempt.roomAuthority = incomingAuthority;
+    this.adoptSession({ ...current, ...incomingAuthority });
+    this.emitState();
+  }
 
-    void transport.ready.then((peerId) => {
-      if (isCancelled()) {
-        transport.stop();
-        return;
-      }
-      if (action === 'create') clearAttemptTimeout();
-      this.myPeerId = peerId;
-      if (action === 'create') {
-        transport.createRoom(
-          playerName,
-          options.requestedRoomCode,
-          roomAuthority ?? undefined,
-          options.candidate ? { candidate: true } : undefined,
-        );
-      } else {
-        transport.joinRoom(action.join, playerName, roomAuthority ?? undefined);
-      }
-    }).catch((error: unknown) => {
-      if (isCancelled()) return;
-      const message = error instanceof Error ? error.message : 'Could not start session';
-      if (abandonKeptMountedRecovery(message)) return;
-      recordFailure(message);
-      notifyFailure(message);
+  /** A higher-authority host took the room: rejoin it as a guest. */
+  private onSupersededHost(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    const incomingAuthority = authorityFromMessage(msg);
+    const code = typeof msg.roomCode === 'number' ? msg.roomCode : attempt.roomCode;
+    if (!incomingAuthority || !isLocalSessionMode(attempt.options.mode) || code <= 0) return;
+    const reconnectSession = this.savedSessionFor(attempt, {
+      roomCode: code,
+      authority: incomingAuthority,
+      isHost: false,
+      matchInstanceId: this.session?.matchInstanceId ?? incomingAuthority.roomId,
+      matchStartedAt: this.session?.matchStartedAt ?? this.matchRecorder.getMatchStartedAt(),
     });
+    this.reconnect(reconnectSession, {
+      keepGameMounted: true,
+      promoteDelayMs: this.timings.demotionPromoteGraceMs,
+      textToSpeechEnabled: attempt.textToSpeechEnabled,
+    });
+  }
+
+  private onConnectRoomError(attempt: ConnectAttempt, msg: SessionControlMessage): void {
+    this.settleRoom(attempt);
+    const message = msg.message as string;
+    if (this.abandonKeptMountedRecovery(attempt, message)) return;
+    if (this.screen.type === 'lobby' && !this.screen.isHost) {
+      this.emit({ type: 'leave-requested' });
+      return;
+    }
+    this.recordConnectFailure(attempt, message);
+    this.emitState();
   }
 
   promoteToHost(session: SavedSession): void {
@@ -1104,10 +1223,10 @@ export class SessionController {
     this.emitState();
   }
 
-  private clearReconnectTimers(ctl: ReconnectControl): void {
-    if (ctl.timer != null) { clearTimeout(ctl.timer); ctl.timer = null; }
-    if (ctl.welcomeTimer != null) { clearTimeout(ctl.welcomeTimer); ctl.welcomeTimer = null; }
-    if (ctl.promoteTimer != null) { clearTimeout(ctl.promoteTimer); ctl.promoteTimer = null; }
+  private clearReconnectTimers(run: ReconnectRun): void {
+    if (run.timer != null) { clearTimeout(run.timer); run.timer = null; }
+    if (run.welcomeTimer != null) { clearTimeout(run.welcomeTimer); run.welcomeTimer = null; }
+    if (run.promoteTimer != null) { clearTimeout(run.promoteTimer); run.promoteTimer = null; }
   }
 
   /** Invalidate every in-flight create/join attempt and its timeout. */
