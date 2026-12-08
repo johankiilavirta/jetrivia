@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { SessionMode } from '../../session/sessionProvider';
+import { useAppPreferences } from '../preferences/AppPreferencesContext';
+import { colors, type as typeTokens } from '../theme/tokens';
 
 /** Title-case transport names for the room summary. */
 const CONNECTION_LABELS: Record<SessionMode, string> = {
@@ -18,8 +20,6 @@ const CONNECTION_LABELS: Record<SessionMode, string> = {
   nearby: 'Wi-Fi',
   online: 'Online',
 };
-import { useAppPreferences } from '../preferences/AppPreferencesContext';
-import { colors, type as typeTokens } from '../theme/tokens';
 
 const SETTINGS_COMMIT = 60;
 
