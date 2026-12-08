@@ -10,36 +10,28 @@ import {
   Animated,
   Easing,
   PanResponder,
-  Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
 import type { ActiveClue } from '../../engine/types';
 import type { CellRect } from '../components/BoardCell';
-import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
 import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
+import { ClueCardBody } from '../components/clue/ClueCardBody';
 import { ClueJudgeBackdrop, useClueJudgeGesture } from '../components/clue/ClueJudgeBackdrop';
 import { useClueKeyboardShortcuts } from '../components/clue/useClueKeyboardShortcuts';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
-import { colors, shadow, type as typeTokens } from '../theme/tokens';
+import { colors } from '../theme/tokens';
 import {
   shouldCommitSkip,
   SKIP_COMMIT_DISTANCE,
   verticalClueGesture,
   type VerticalClueGesture,
 } from './clueGestures';
-import {
-  clueLineHeight,
-  REVEAL_ANSWER_GAP,
-} from './clueTextFit';
-import { useClueTextFit } from './useClueTextFit';
-import { splitPresenterClueText } from './cluePresenter';
 
 /** Downward drag (px) on the keyboard past which a release locks the answer. */
 const LOCK_THRESHOLD = 80;
@@ -62,11 +54,6 @@ export const CARD_BOTTOM_MARGIN = 44;
  *  footprint; ExpandingClueOverlay's CARD_WIDTH_FRACTION must equal
  *  1 - 2 * this. */
 export const CARD_H_PAD = '5%';
-
-/** Most of the card's bottom padding remains usable by the answer reveal.
- * Keep a few pixels of safety inside the clipped card edge. */
-const CARD_VERTICAL_PADDING = 28;
-const REVEAL_BOTTOM_ALLOWANCE = CARD_VERTICAL_PADDING - 4;
 
 interface RevealInfo {
   /** The clue's correct answer, shown on the card in gold. */
@@ -173,7 +160,6 @@ export function ClueScreen({
   const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
   const { width, height } = useWindowDimensions();
   const rootRef = useRef<ComponentRef<typeof View>>(null);
-  const clueTextRef = useRef<ComponentRef<typeof Text>>(null);
   const skipDrag = useRef(new Animated.Value(0)).current;
   const skipDistanceRef = useRef(0);
   const verticalGestureRef = useRef<VerticalClueGesture>(null);
@@ -182,74 +168,6 @@ export function ClueScreen({
     setActiveKeyboardType(keyboardType);
   }, [clue.id, keyboardType]);
 
-  const presentedClue = useMemo(
-    () => splitPresenterClueText(sanitizeText(clue.text)),
-    [clue.text],
-  );
-  const displayedClueText = presentedClue.clueText.toUpperCase();
-
-  const {
-    fitKey,
-    clueFontSize,
-    clueFitReady,
-    handleBodyLayout,
-    handleAnswerMeasureLayout,
-    handleClueTextLines,
-    recordClueWebLayout,
-  } = useClueTextFit({
-    clueId: clue.id,
-    isFinalWagerPhase,
-    revealBottomAllowance: REVEAL_BOTTOM_ALLOWANCE,
-  });
-
-  const handleClueTextLayout = useCallback((event: LayoutChangeEvent) => {
-    recordClueWebLayout(event);
-    if (!onClueTextLayout) return;
-    requestAnimationFrame(() => {
-      rootRef.current?.measureInWindow((rootX, rootY) => {
-        clueTextRef.current?.measureInWindow((x, y, textWidth, textHeight) => {
-          onClueTextLayout({
-            x: x - rootX,
-            y: y - rootY,
-            width: textWidth,
-            height: textHeight,
-          });
-        });
-      });
-    });
-  }, [onClueTextLayout, recordClueWebLayout]);
-
-  const revealAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (reveal) {
-      Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
-        Animated.timing(revealAnim, {
-          toValue: 1,
-          duration: 250,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-      ]).start();
-    } else {
-      revealAnim.setValue(0);
-    }
-  }, [reveal, revealAnim]);
-
-  const { revealOpacity, answerSlide } = useMemo(
-    () => ({
-      revealOpacity: revealAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, 1],
-      }),
-      answerSlide: revealAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [24, 0],
-      }),
-    }),
-    [revealAnim],
-  );
   // An empty keyboard can be dismissed temporarily and summoned again while
   // time remains. Only a swipe-down with typed text locks an answer.
   // `dismissed` resets whenever `showKeyboard` drops (lock, phase change,
@@ -668,142 +586,20 @@ export function ClueScreen({
         {/* Tapping anywhere on the card is the buzzer (only live while the
             window is open and this player hasn't buzzed yet). If the
             keyboard was dismissed without locking, tapping brings it back. */}
-        <Pressable
-          style={[
-            styles.card,
-            isFinalRound && { backgroundColor: 'transparent', paddingHorizontal: 0 },
-          ]}
+        <ClueCardBody
+          clue={clue}
+          isFinalRound={isFinalRound}
+          isFinalWagerPhase={isFinalWagerPhase}
+          contentVisible={contentVisible}
+          reveal={reveal}
+          headerFade={headerFade}
+          clueRise={clueRise}
+          clueScale={clueScale}
+          clueTextOpacity={clueTextOpacity}
           onPress={handleTap}
-        >
-          {/* The FJ card zeroes its horizontal padding, so its header carries
-              its own during the wager phase. */}
-          <Animated.View
-            style={[
-              styles.header,
-              isFinalWagerPhase && styles.headerFinalWager,
-              { opacity: contentVisible ? headerFade : 0 },
-            ]}
-          >
-            <View style={styles.categoryWrap}>
-              <Text
-                style={styles.category}
-                numberOfLines={2}
-                adjustsFontSizeToFit
-                minimumFontScale={0.55}
-                allowFontScaling={false}
-              >
-                {sanitizeText(clue.category).toUpperCase()}
-              </Text>
-            </View>
-            <Text style={styles.value} numberOfLines={1} allowFontScaling={false}>
-              {clue.value ? `$${clue.value}` : ''}
-            </Text>
-          </Animated.View>
-
-          <View style={styles.body} onLayout={handleBodyLayout}>
-            {!isFinalWagerPhase && (
-              <>
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.answerMeasure}
-                >
-                  <Text
-                    style={styles.revealAnswer}
-                    allowFontScaling={false}
-                    onLayout={handleAnswerMeasureLayout}
-                  >
-                    {sanitizeText(clue.answer).toUpperCase()}
-                  </Text>
-                </View>
-                <View
-                  pointerEvents="none"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.clueMeasure}
-                >
-                  <Text
-                    key={`measure:${fitKey}:${clueFontSize}`}
-                    style={[
-                      styles.clueText,
-                      { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
-                    ]}
-                    allowFontScaling={false}
-                    onTextLayout={handleClueTextLines}
-                  >
-                    {displayedClueText}
-                  </Text>
-                </View>
-              </>
-            )}
-            <Animated.View
-              style={{
-                transform: [{ translateY: clueRise }, { scale: clueScale }],
-                alignItems: 'center',
-                position: 'relative',
-                opacity: contentVisible && (Platform.OS === 'web' || clueFitReady)
-                  ? (clueTextOpacity ?? 1)
-                  : 0,
-              }}
-            >
-              {presentedClue.presenter && (
-                <View style={styles.presenterWrap}>
-                  <Text
-                    style={[
-                      styles.presenterText,
-                      {
-                        fontSize: clueFontSize,
-                        lineHeight: clueLineHeight(clueFontSize),
-                      },
-                    ]}
-                    numberOfLines={2}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.7}
-                    allowFontScaling={false}
-                  >
-                    {presentedClue.presenter.toUpperCase()} PRESENTS CLUE
-                  </Text>
-                </View>
-              )}
-              <Text
-                key={`${fitKey}:${clueFontSize}`}
-                ref={clueTextRef}
-                style={[
-                  styles.clueText,
-                  isFinalWagerPhase
-                    ? styles.wagerCategoryText
-                    : { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
-                ]}
-                allowFontScaling={false}
-                onLayout={handleClueTextLayout}
-              >
-                {displayedClueText}
-              </Text>
-
-              {/* The reveal: correct answer in gold under the clue text. */}
-              {reveal && (
-                <Animated.View
-                  style={[
-                    styles.revealWrap,
-                    {
-                      position: 'absolute',
-                      top: '100%',
-                      left: -400,
-                      right: -400,
-                      opacity: revealOpacity,
-                      transform: [{ translateY: answerSlide }],
-                    },
-                  ]}
-                >
-                  <Text style={styles.revealAnswer} allowFontScaling={false}>
-                    {sanitizeText(reveal.correctAnswer).toUpperCase()}
-                  </Text>
-                </Animated.View>
-              )}
-            </Animated.View>
-          </View>
-        </Pressable>
+          rootRef={rootRef}
+          onClueTextLayout={onClueTextLayout}
+        />
 
       </Animated.View>
 
@@ -891,109 +687,6 @@ const styles = StyleSheet.create({
     // The overlay fills the screen, so the card itself keeps the
     // player-bar strip clear in addition to its own bottom margin.
     marginBottom: CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT,
-  },
-  card: {
-    flex: 1,
-    backgroundColor: colors.cell,
-    paddingHorizontal: 36,
-    paddingVertical: CARD_VERTICAL_PADDING,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  headerFinalWager: {
-    paddingHorizontal: 36,
-  },
-  categoryWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  category: {
-    fontFamily: typeTokens.board,
-    fontSize: 20,
-    color: colors.categoryText,
-    transform: [{ scaleX: 0.85 }],
-  },
-  value: {
-    fontFamily: typeTokens.board,
-    fontSize: 20,
-    color: colors.gold,
-    transform: [{ scaleX: 0.85 }],
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
-  },
-  body: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  answerMeasure: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    opacity: 0,
-    alignItems: 'center',
-  },
-  clueMeasure: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    opacity: 0,
-    alignItems: 'center',
-  },
-  presenterWrap: {
-    position: 'absolute',
-    bottom: '100%',
-    left: -400,
-    right: -400,
-    marginBottom: 2,
-    alignItems: 'center',
-  },
-  presenterText: {
-    maxWidth: '80%',
-    fontFamily: typeTokens.ui500,
-    letterSpacing: 0.5,
-    color: colors.categoryText,
-    opacity: 0.68,
-    textAlign: 'center',
-  },
-  clueText: {
-    fontFamily: typeTokens.ui500,
-    fontSize: 26,
-    lineHeight: 38,
-    letterSpacing: 0.5,
-    color: colors.categoryText,
-    textAlign: 'center',
-    // Cap the measure on wide screens — a wall-to-wall single line reads
-    // worse than a centered two-liner.
-    maxWidth: 880,
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
-  },
-  wagerCategoryText: {
-    fontSize: 40,
-    lineHeight: 50,
-  },
-  revealWrap: {
-    marginTop: REVEAL_ANSWER_GAP,
-    alignItems: 'center',
-    gap: 10,
-  },
-  revealAnswer: {
-    fontFamily: typeTokens.board,
-    fontSize: 30,
-    color: colors.gold,
-    transform: [{ scaleX: 0.85 }],
-    textAlign: 'center',
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
   },
   skipIconWrap: {
     position: 'absolute',
