@@ -26,8 +26,8 @@ const CONNECTION_MODE_KEY = 'je-trivia/connection-mode';
 const VIBRATION_ENABLED_KEY = 'je-trivia/vibration-enabled';
 const TEXT_TO_SPEECH_ENABLED_KEY = 'je-trivia/text-to-speech-enabled';
 
-/** The transport used by the next game created or joined from the menu. */
-export type PreferredConnectionMode = 'bluetooth' | 'online';
+/** The transport the next hosted room uses. Joining follows the room code. */
+export type PreferredConnectionMode = SessionMode;
 
 /** Rooms live in relay memory; a session older than this is certainly dead. */
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -87,7 +87,7 @@ export async function loadPreferredConnectionMode(): Promise<PreferredConnection
     const raw = await AsyncStorage.getItem(CONNECTION_MODE_KEY);
     if (!raw) return null;
     const { mode } = JSON.parse(raw) as { mode?: unknown };
-    return mode === 'bluetooth' || mode === 'online' ? mode : null;
+    return mode === 'bluetooth' || mode === 'nearby' || mode === 'online' ? mode : null;
   } catch {
     // The first version stored an unversioned string. Treat it as unset so
     // existing installs pick up the current default once.

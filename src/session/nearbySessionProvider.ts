@@ -15,11 +15,11 @@ export class NearbySessionProvider extends LocalSessionProvider {
       roomCodeMin: NEARBY_ROOM_MIN,
       roomCodeMax: NEARBY_ROOM_MAX,
       browseByRoomCode: false,
-      // Unchanged from the original Nearby provider. The 1s timeout is far
-      // tighter than Bluetooth's 3s; revisit with device testing.
-      heartbeatMs: 500,
-      heartbeatMissedMs: 1000,
-      heartbeatTimeoutMs: 1000,
+      // Same liveness timings as Bluetooth: the 3s timeout rides out JS-thread
+      // stalls such as the keyboard opening (#64).
+      heartbeatMs: 250,
+      heartbeatMissedMs: 600,
+      heartbeatTimeoutMs: 3000,
     });
   }
 }

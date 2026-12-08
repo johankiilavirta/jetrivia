@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ActiveClue } from '../../engine/types';
-import type { PreferredConnectionMode } from '../../session/sessionStore';
+import { connectionModeForRoomCode } from '../../session/roomCodes';
+import { ROOM_NAMES } from '../connectionModes';
 import type { CellRect } from '../components/BoardCell';
 import { HorizontalExitChevrons } from '../components/SwipeExitChevrons';
 import { ClueScreen } from './ClueScreen';
@@ -32,7 +33,6 @@ interface JoinGameScreenProps {
   onBack: () => void;
   error: string | null;
   searching: boolean;
-  connectionMode: PreferredConnectionMode;
 }
 
 export function JoinGameScreen(props: JoinGameScreenProps) {
@@ -60,9 +60,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const codeRef = useRef('');
   const displayedClueTextRef = useRef('JOIN GAME');
   const clueTransitionRef = useRef(0);
-
-  const connectionName =
-    props.connectionMode === 'bluetooth' ? 'BLUETOOTH' : 'ONLINE';
 
   const clue = useMemo<ActiveClue>(() => ({
     id: -2,
@@ -135,18 +132,19 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       return;
     }
     if (props.searching) {
-      transitionClueText(`SEARCHING FOR ${connectionName} ROOM`);
+      // The code picks the transport, so name the room by its range.
+      const mode = connectionModeForRoomCode(Number(codeRef.current));
+      transitionClueText(mode ? `SEARCHING FOR ${ROOM_NAMES[mode]} ROOM` : 'SEARCHING FOR ROOM');
       return;
     }
     if (introElapsed) {
       transitionClueText(
         idlePrompt === 'enter-code'
-          ? `ENTER ${connectionName} GAME CODE`
+          ? 'ENTER GAME CODE'
           : 'SWIPE LEFT TO RETURN TO MAIN MENU',
       );
     }
   }, [
-    connectionName,
     idlePrompt,
     introElapsed,
     props.error,

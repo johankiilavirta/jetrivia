@@ -49,7 +49,8 @@
 	<string>JE Trivia uses Bluetooth to host and join games with nearby players when Wi-Fi is unavailable.</string>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_jetrivia._tcp</string>
+		<string>_je-trivia._tcp</string>
+		<string>_je-trivia._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>JE Trivia uses your local network to find and join games hosted by nearby players.</string>

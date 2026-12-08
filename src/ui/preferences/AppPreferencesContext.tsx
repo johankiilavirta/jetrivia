@@ -82,7 +82,7 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
   }, []);
 
   const setConnectionMode = useCallback((mode: PreferredConnectionMode) => {
-    const allowedMode = ONLINE_PLAY_ENABLED ? mode : 'bluetooth';
+    const allowedMode = mode === 'online' && !ONLINE_PLAY_ENABLED ? 'bluetooth' : mode;
     setConnectionModeState(allowedMode);
     if (PERSISTENCE_ENABLED) void savePreferredConnectionMode(allowedMode);
   }, []);
@@ -141,7 +141,7 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
         void savePlayerName(fallbackName);
       }
       setQuestionLibrary(library);
-      if (preferredMode && (ONLINE_PLAY_ENABLED || preferredMode === 'bluetooth')) {
+      if (preferredMode && (ONLINE_PLAY_ENABLED || preferredMode !== 'online')) {
         setConnectionModeState(preferredMode);
       }
       // Do not let a slow storage read overwrite a toggle made while startup

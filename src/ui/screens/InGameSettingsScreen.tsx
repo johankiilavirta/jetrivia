@@ -14,6 +14,13 @@ import type { SessionMode } from '../../session/sessionProvider';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 
+/** Title-case transport names for the room summary. */
+const CONNECTION_LABELS: Record<SessionMode, string> = {
+  bluetooth: 'Bluetooth',
+  nearby: 'Wi-Fi',
+  online: 'Online',
+};
+
 const SETTINGS_COMMIT = 60;
 
 interface InGameSettingsScreenProps {
@@ -159,8 +166,7 @@ export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
   }, [closeSettings]);
 
   // ── Connection info ────────────────────────────────────────────────────────
-  const isLocalMode = props.sessionMode === 'bluetooth' || props.sessionMode === 'nearby';
-  const connectionLabel = isLocalMode ? 'Bluetooth' : 'Online';
+  const connectionLabel = CONNECTION_LABELS[props.sessionMode ?? 'online'];
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
