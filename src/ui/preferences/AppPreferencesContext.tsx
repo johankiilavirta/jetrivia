@@ -26,7 +26,6 @@ import {
   saveVibrationEnabled,
   type PreferredConnectionMode,
 } from '../../session/sessionStore';
-import { initializeTtsCache } from '../../session/ttsCache';
 
 export interface AppPreferences {
   playerName: string;
@@ -122,7 +121,6 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
     if (!PERSISTENCE_ENABLED || UI_LAB) return;
     let stale = false;
     void (async () => {
-      try { initializeTtsCache(); } catch {}
       const [name, preferredMode, savedVibration, savedTextToSpeech, library] = await Promise.all([
         loadPlayerName(),
         loadPreferredConnectionMode(),
