@@ -14,7 +14,7 @@ import { connectionModeForRoomCode } from '../../session/roomCodes';
 import { ROOM_NAMES } from '../connectionModes';
 import type { CellRect } from '../components/BoardCell';
 import { HorizontalExitChevrons } from '../components/SwipeExitChevrons';
-import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { ClueScreen } from './ClueScreen';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 
@@ -25,9 +25,9 @@ const INTRO_HOLD_MS = 5000;
 const TEXT_FADE_MS = 170;
 const ENTER_CODE_HOLD_MS = 10000;
 const SWIPE_HINT_HOLD_MS = 5000;
-const BACK_HINT = Platform.OS === 'web'
-  ? 'PRESS ← OR → TO RETURN TO MAIN MENU'
-  : 'SWIPE LEFT TO RETURN TO MAIN MENU';
+const KEY_HINT_HOLD_MS = 5000;
+const SWIPE_BACK_HINT = 'SWIPE LEFT TO RETURN TO MAIN MENU';
+const KEY_BACK_HINT = 'PRESS ← OR → TO RETURN TO MAIN MENU';
 const EXIT_COMMIT_DISTANCE = 100;
 const EXIT_COMMIT_VELOCITY = 0.5;
 
@@ -46,7 +46,7 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const [code, setCode] = useState('');
   const [displayedClueText, setDisplayedClueText] = useState('JOIN GAME');
   const [introElapsed, setIntroElapsed] = useState(false);
-  const [idlePrompt, setIdlePrompt] = useState<'enter-code' | 'swipe-hint'>('enter-code');
+  const [idlePrompt, setIdlePrompt] = useState<'enter-code' | 'swipe-hint' | 'key-hint'>('enter-code');
   const [targetRect, setTargetRect] = useState<CellRect | null>(null);
   const [targetTextRect, setTargetTextRect] = useState<CellRect | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -61,6 +61,7 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const chevronVisible = useRef(new Animated.Value(1)).current;
   const exitDragRef = useRef(0);
   const exitDirectionRef = useRef<-1 | 1 | null>(null);
+  const leavingRef = useRef(false);
   const lastSubmittedCode = useRef<string | null>(null);
   const codeRef = useRef('');
   const displayedClueTextRef = useRef('JOIN GAME');
@@ -116,11 +117,19 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       return;
     }
     if (!introElapsed) return;
+    const delay =
+      idlePrompt === 'enter-code'
+        ? ENTER_CODE_HOLD_MS
+        : idlePrompt === 'swipe-hint'
+          ? SWIPE_HINT_HOLD_MS
+          : KEY_HINT_HOLD_MS;
     const timer = setTimeout(
-      () => setIdlePrompt(current =>
-        current === 'enter-code' ? 'swipe-hint' : 'enter-code',
-      ),
-      idlePrompt === 'enter-code' ? ENTER_CODE_HOLD_MS : SWIPE_HINT_HOLD_MS,
+      () => setIdlePrompt(current => {
+        if (current === 'enter-code') return 'swipe-hint';
+        if (current === 'swipe-hint' && Platform.OS === 'web') return 'key-hint';
+        return 'enter-code';
+      }),
+      delay,
     );
     return () => clearTimeout(timer);
   }, [idlePrompt, introElapsed, props.error, props.searching]);
@@ -146,7 +155,9 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       transitionClueText(
         idlePrompt === 'enter-code'
           ? 'ENTER GAME CODE'
-          : BACK_HINT,
+          : idlePrompt === 'key-hint'
+            ? KEY_BACK_HINT
+            : SWIPE_BACK_HINT,
       );
     }
   }, [
@@ -293,6 +304,8 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   onBackRef.current = props.onBack;
 
   const returnToMenu = useCallback((direction: -1 | 1) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     // Hide chevrons immediately so they don't stay lit through the slide-out.
     chevronVisible.setValue(0);
     Animated.timing(pageX, {
@@ -304,11 +317,16 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       if (finished) {
         chevronVisible.setValue(1);
         onBackRef.current();
+      } else {
+        leavingRef.current = false;
       }
     });
   }, [chevronVisible, pageX, width]);
 
-  useHorizontalArrowKeys(() => returnToMenu(-1), () => returnToMenu(1));
+  useWebNavigationKeys(expanded ? {
+    left: () => returnToMenu(-1),
+    right: () => returnToMenu(1),
+  } : null);
 
   const exitResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>

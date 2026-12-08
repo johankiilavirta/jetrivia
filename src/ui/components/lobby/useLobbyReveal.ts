@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing } from 'react-native';
+import { Animated, Easing, Platform } from 'react-native';
 import type { BoardDefinition } from '../../../data/boardTypes';
 import type { SessionMode } from '../../../session/sessionProvider';
 import { ROOM_NAMES } from '../../connectionModes';
 
 /** How long to wait for categories before revealing the room code alone. */
 const REVEAL_FALLBACK_MS = 800;
+/** How long each start hint stays visible on web before fading to the alternate hint. */
+export const START_HINT_CYCLE_MS = 5000;
 
 export interface UseLobbyRevealOptions {
   roomCode: number;
@@ -24,9 +26,16 @@ export interface LobbyRevealState {
   contentOpacity: Animated.Value;
 }
 
-function codeLabelFor(roomCode: number, canStart: boolean, sessionMode: SessionMode | undefined): string {
+export function codeLabelFor(
+  roomCode: number,
+  canStart: boolean,
+  sessionMode: SessionMode | undefined,
+  showKeyStartHint = false,
+): string {
   if (roomCode <= 0) return '';
-  if (canStart) return 'SWIPE UP TO START GAME';
+  if (canStart) {
+    return showKeyStartHint ? 'PRESS ↑ OR ENTER TO START' : 'SWIPE UP TO START GAME';
+  }
   return `SHARE THIS ${ROOM_NAMES[sessionMode ?? 'online']} ROOM CODE`;
 }
 
@@ -84,8 +93,23 @@ export function useLobbyReveal({
     else categoriesVisible.setValue(0);
   }, [categoriesVisible, realBoard, revealed]);
 
+  // ── Alternate between swipe and keyboard start hints on web ──────────────
+  const [showKeyStartHint, setShowKeyStartHint] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !canStart || !revealed) {
+      setShowKeyStartHint(false);
+      return;
+    }
+    const timer = setInterval(
+      () => setShowKeyStartHint(current => !current),
+      START_HINT_CYCLE_MS,
+    );
+    return () => clearInterval(timer);
+  }, [canStart, revealed]);
+
   // ── Code label: set directly while hidden, fade-swap once visible ────────
-  const label = codeLabelFor(roomCode, canStart, sessionMode);
+  const label = codeLabelFor(roomCode, canStart, sessionMode, showKeyStartHint);
   const [codeLabelText, setCodeLabelText] = useState(label);
 
   useEffect(() => {
@@ -94,15 +118,20 @@ export function useLobbyReveal({
       setCodeLabelText(label);
       return;
     }
+    let cancelled = false;
+    codeLabelOpacity.stopAnimation();
     Animated.timing(codeLabelOpacity, {
       toValue: 0, duration: 170, useNativeDriver: true,
     }).start(({ finished }) => {
-      if (!finished) return;
+      if (!finished || cancelled) return;
       setCodeLabelText(label);
       Animated.timing(codeLabelOpacity, {
         toValue: 1, duration: 170, useNativeDriver: true,
       }).start();
     });
+    return () => {
+      cancelled = true;
+    };
   }, [codeLabelOpacity, codeLabelText, label, revealed]);
 
   // ── Fade out when the game starts ─────────────────────────────────────────

@@ -1,4 +1,3 @@
-import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -10,6 +9,7 @@ import {
 import type { GameData } from '../../data/gameLoader';
 import type { SessionMode } from '../../session/sessionProvider';
 import { nextConnectionMode } from '../connectionModes';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 import { ConnectionModeButton } from '../components/lobby/ConnectionModeButton';
@@ -163,8 +163,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
     onLeave();
   }, [onLeave]);
 
-  useHorizontalArrowKeys(showAdvanced || props.fadeOut ? null : leaveLobby);
-
   const requestStart = useCallback(() => {
     if (!canStart || startRequestedRef.current) return;
     startRequestedRef.current = true;
@@ -173,6 +171,13 @@ export function LobbyScreen(props: LobbyScreenProps) {
       startRequestedRef.current = false;
     }, 1000);
   }, [canStart, onStart]);
+
+  useWebNavigationKeys(showAdvanced || props.fadeOut ? null : {
+    left: leaveLobby,
+    right: leaveLobby,
+    up: canStart ? requestStart : null,
+    enter: canStart ? requestStart : null,
+  });
 
   const lobbyPanResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) => {

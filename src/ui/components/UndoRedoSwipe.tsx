@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { colors } from '../theme/tokens';
 
 interface UndoRedoSwipeProps {
@@ -37,7 +37,10 @@ export function UndoRedoSwipe({
   const onRedoRef = useRef(onRedo);
   onRedoRef.current = onRedo;
 
-  useHorizontalArrowKeys(canUndo ? onUndo : null, canRedo ? onRedo : null);
+  useWebNavigationKeys({
+    left: canUndo ? onUndo : null,
+    right: canRedo ? onRedo : null,
+  });
 
   const springBack = useCallback(() => {
     directionRef.current = null;

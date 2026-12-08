@@ -24,7 +24,7 @@ import {
   type PanResponderGestureState,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { colors } from '../theme/tokens';
 
 /** Drag distance (px) that commits a dismiss swipe. */
@@ -124,7 +124,15 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       });
     }, [contentOpacity, gradientH]);
 
-    useHorizontalArrowKeys(editing ? null : close);
+    useWebNavigationKeys(editing ? null : {
+      left: close,
+      right: close,
+      down: () => {
+        if (!(canSwipeDownRef.current?.() ?? true)) return false;
+        close();
+      },
+      escape: close,
+    });
     useImperativeHandle(ref, () => ({ close }), [close]);
 
     // ── Swipe to dismiss ────────────────────────────────────────────────────
