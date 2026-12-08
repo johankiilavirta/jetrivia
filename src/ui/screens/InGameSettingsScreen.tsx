@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -32,15 +32,6 @@ interface InGameSettingsScreenProps {
 export function InGameSettingsScreen(props: InGameSettingsScreenProps) {
   const prefs = useAppPreferences();
   const overlayRef = useRef<SettingsOverlayHandle | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') overlayRef.current?.close();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
 
   // ── Connection info ────────────────────────────────────────────────────────
   const connectionLabel = CONNECTION_LABELS[props.sessionMode ?? 'online'];

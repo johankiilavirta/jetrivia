@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { colors } from '../theme/tokens';
 
 interface UndoRedoSwipeProps {
@@ -36,23 +37,10 @@ export function UndoRedoSwipe({
   const onRedoRef = useRef(onRedo);
   onRedoRef.current = onRedo;
 
-  // Web keyboard shortcuts: swipes are awkward with a mouse, so the arrow
-  // keys mirror the gestures (left = undo, right = redo).
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.addEventListener) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'ArrowLeft' && canUndoRef.current) {
-        e.preventDefault();
-        onUndoRef.current();
-      } else if (e.key === 'ArrowRight' && canRedoRef.current) {
-        e.preventDefault();
-        onRedoRef.current();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
+  useWebNavigationKeys({
+    left: canUndo ? onUndo : null,
+    right: canRedo ? onRedo : null,
+  });
 
   const springBack = useCallback(() => {
     directionRef.current = null;

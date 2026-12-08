@@ -212,7 +212,11 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
 
       {/* Settings panel — gradient grows from bottom, content fades in */}
       {showSettings && (
-        <SettingsOverlay onClosed={handleSettingsClosed} onCloseStart={closeSheet}>
+        <SettingsOverlay
+          editing={activeField !== null}
+          onClosed={handleSettingsClosed}
+          onCloseStart={closeSheet}
+        >
         <View style={styles.settingsContent}>
           <Text style={styles.settingsTitle}>SETTINGS</Text>
 

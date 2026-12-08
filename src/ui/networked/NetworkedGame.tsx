@@ -292,8 +292,17 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;
     const handler = (e: KeyboardEvent) => {
-      if (settingsDisabled) return;
-      if (!settingsOpenRef.current && (e.key === 'm' || e.key === 'M' || e.key === 'ArrowUp')) {
+      if (settingsDisabled || settingsOpenRef.current) return;
+      if (
+        e.defaultPrevented || e.repeat || e.isComposing ||
+        e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
+      ) return;
+      if (
+        typeof HTMLElement !== 'undefined' &&
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || e.target.closest('input, textarea, select, [role="slider"]'))
+      ) return;
+      if (e.key === 'm' || e.key === 'M' || e.key === 'ArrowUp') {
         if (e.key === 'ArrowUp') e.preventDefault();
         setSettingsOpen(true);
       }
@@ -400,8 +409,8 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
 
   return (
     <UndoRedoSwipe
-      canUndo={!recoveringLocally && (initialState?.canUndo ?? false)}
-      canRedo={!recoveringLocally && (initialState?.canRedo ?? false)}
+      canUndo={!settingsOpen && !recoveringLocally && (initialState?.canUndo ?? false)}
+      canRedo={!settingsOpen && !recoveringLocally && (initialState?.canRedo ?? false)}
       onUndo={() => {
         if (!recoveringLocally) sendAction(transport, serverPeerId, { type: 'UNDO' });
       }}
