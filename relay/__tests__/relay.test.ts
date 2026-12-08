@@ -187,4 +187,42 @@ describe('relay server', () => {
     expect(errMsg.message).toBe('Host left the room');
     expect(relay.roomCount()).toBe(0);
   });
+
+  it('dissolves a socket’s prior room on repeated create-room instead of leaking rooms', async () => {
+    relay = await createRelayServer({ port: 0, quiet: true });
+
+    const host = await connectClient(relay.port);
+    openClients.push(host);
+
+    host.send({ type: 'create-room', playerName: 'Alice', roomCode: 701 });
+    await host.waitFor(m => m.type === 'room-created' && m.roomCode === 701);
+    expect(relay.roomCount()).toBe(1);
+
+    host.send({ type: 'create-room', playerName: 'Alice', roomCode: 702 });
+    await host.waitFor(m => m.type === 'room-created' && m.roomCode === 702);
+    expect(relay.roomCount()).toBe(1);
+
+    host.send({ type: 'check-room', roomCode: 701 });
+    const check = await host.waitFor(m => m.type === 'room-check' && m.roomCode === 701);
+    expect(check.exists).toBe(false);
+  });
+
+  it('rejects oversized WebSocket frames without crashing the relay', async () => {
+    relay = await createRelayServer({ port: 0, maxPayloadBytes: 1024, quiet: true });
+
+    const attacker = await connectClient(relay.port);
+    const healthy = await connectClient(relay.port);
+    openClients.push(attacker, healthy);
+
+    const closed = new Promise<number>(resolve => {
+      attacker.ws.once('close', code => resolve(code));
+    });
+    attacker.ws.send('x'.repeat(2048));
+    expect(await closed).toBe(1009);
+
+    healthy.send({ type: 'create-room', playerName: 'Alice' });
+    const created = await healthy.waitFor(m => m.type === 'room-created');
+    expect(Number(created.roomCode)).toBeGreaterThanOrEqual(500);
+    expect(relay.roomCount()).toBe(1);
+  });
 });
