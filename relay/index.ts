@@ -1,9 +1,8 @@
-import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
-import type { CategoryData, GameData, GameIndex, GameInfo } from '../src/data/gameLoader.js';
+import type { CategoryData, GameData, GameInfo } from '../src/data/gameLoader.js';
 import { STARTER_GAME } from '../src/data/starterGame.js';
 import { RoomCore, starterGameInfo } from './core/roomCore.js';
 
@@ -13,37 +12,10 @@ const RELAY_ROOM_MAX = 999;
 const ALLOCATION_ATTEMPTS = 25;
 const DEFAULT_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 
-const DATA_DIR = path.resolve('data/seasons');
-let _gameIndex: GameIndex | null = null;
-const _seasonCache = new Map<string, GameData[]>();
-
 export type { CategoryData };
 
 export interface FullGameData extends GameData {
   season: number | null;
-}
-
-function getGameIndex(): GameIndex {
-  if (!_gameIndex) {
-    _gameIndex = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'index.json'), 'utf8')) as GameIndex;
-  }
-  return _gameIndex;
-}
-
-function getRawGame(gameNumber: number): GameData | null {
-  try {
-    const index = getGameIndex();
-    const season = index.seasons.find(s => gameNumber >= s.startGame && gameNumber <= s.endGame);
-    if (!season) return null;
-
-    if (!_seasonCache.has(season.file)) {
-      _seasonCache.set(season.file, JSON.parse(fs.readFileSync(path.join(DATA_DIR, season.file), 'utf8')) as GameData[]);
-    }
-
-    return _seasonCache.get(season.file)!.find(g => g.gameNumber === gameNumber) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function starterFullGame(): FullGameData {
@@ -57,47 +29,13 @@ function starterFullGame(): FullGameData {
   };
 }
 
-function seasonNumberFor(gameNumber: number): number | null {
-  try {
-    const index = getGameIndex();
-    const season = index.seasons.find(s => gameNumber >= s.startGame && gameNumber <= s.endGame);
-    if (!season) return null;
-    const year = parseInt(season.file.replace('season-', '').replace('.json', ''), 10);
-    return Number.isFinite(year) ? year - 1983 : null;
-  } catch {
-    return null;
-  }
-}
-
+/** The relay only serves the built-in starter game (game 0). */
 export function lookupGame(gameNumber: number): GameInfo | null {
-  const toInfo = (c: CategoryData) => ({ name: c.name, clueCount: c.clues.length });
-  if (gameNumber === 0) return starterGameInfo();
-
-  const game = getRawGame(gameNumber);
-  if (!game) return null;
-
-  return {
-    airDate: game.airDate,
-    season: seasonNumberFor(gameNumber),
-    round1: game.round1.map(toInfo),
-    round2: game.round2.map(toInfo),
-  };
+  return gameNumber === 0 ? starterGameInfo() : null;
 }
 
 function lookupFullGame(gameNumber: number): FullGameData | null {
-  if (gameNumber === 0) return starterFullGame();
-
-  const game = getRawGame(gameNumber);
-  if (!game) return null;
-
-  return {
-    gameNumber: game.gameNumber,
-    airDate: game.airDate,
-    season: seasonNumberFor(gameNumber),
-    round1: game.round1,
-    round2: game.round2,
-    ...(game.final ? { final: game.final } : {}),
-  };
+  return gameNumber === 0 ? starterFullGame() : null;
 }
 
 export interface RelayServerOptions {
