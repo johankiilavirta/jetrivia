@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { connectionModeForRoomCode } from '../roomCodes';
 
 describe('connectionModeForRoomCode', () => {
-  it('routes 100–399 to bluetooth sessions', () => {
+  it('routes 100–299 to bluetooth sessions', () => {
     expect(connectionModeForRoomCode(100)).toBe('bluetooth');
     expect(connectionModeForRoomCode(274)).toBe('bluetooth');
-    expect(connectionModeForRoomCode(399)).toBe('bluetooth');
+    expect(connectionModeForRoomCode(299)).toBe('bluetooth');
   });
 
-  it('routes 400–499 to nearby sessions', () => {
+  it('routes 300–499 to nearby (Wi-Fi) sessions', () => {
+    expect(connectionModeForRoomCode(300)).toBe('nearby');
+    expect(connectionModeForRoomCode(399)).toBe('nearby');
     expect(connectionModeForRoomCode(400)).toBe('nearby');
     expect(connectionModeForRoomCode(450)).toBe('nearby');
     expect(connectionModeForRoomCode(499)).toBe('nearby');

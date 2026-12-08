@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
 import type { BoardDefinition } from '../../../data/boardTypes';
 import type { SessionMode } from '../../../session/sessionProvider';
+import { ROOM_NAMES } from '../../connectionModes';
 
 /** How long to wait for categories before revealing the room code alone. */
 const REVEAL_FALLBACK_MS = 800;
@@ -26,7 +27,7 @@ export interface LobbyRevealState {
 function codeLabelFor(roomCode: number, canStart: boolean, sessionMode: SessionMode | undefined): string {
   if (roomCode <= 0) return '';
   if (canStart) return 'SWIPE UP TO START GAME';
-  return `SHARE THIS ${(sessionMode ?? 'ONLINE').toUpperCase()} ROOM`;
+  return `SHARE THIS ${ROOM_NAMES[sessionMode ?? 'online']} ROOM CODE`;
 }
 
 function fadeIn(value: Animated.Value): void {

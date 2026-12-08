@@ -861,15 +861,15 @@ describe('BluetoothSessionProvider', () => {
       const host = createPeer('host', 'HOST');
       random.mockReturnValue(0.9999);
       host.run(() => host.provider.createRoom('Alice'));
-      expect(lastOfType(host.controls, 'room-created')?.roomCode).toBe(399);
+      expect(lastOfType(host.controls, 'room-created')?.roomCode).toBe(299);
     } finally {
       random.mockRestore();
     }
 
     const guest = createPeer('guest', 'GUEST');
-    guest.run(() => guest.provider.joinRoom(399, 'Bob'));
+    guest.run(() => guest.provider.joinRoom(299, 'Bob'));
     // CoreBluetooth scans for the room's derived service UUID.
-    expect(bus.browses).toContainEqual([399]);
+    expect(bus.browses).toContainEqual([299]);
 
     const host = createPeer('host', 'HOST-2');
     await expect(host.provider.ready).resolves.toBe('bluetooth-host');

@@ -14,6 +14,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { loadGameIndex, type GameInfo } from '../../../data/gameLoader';
 import { nextCompleteGameNumber } from '../../../data/gameSelection';
 import { sanitizeText } from '../../../engine/sanitizeText';
+import type { SessionMode } from '../../../session/sessionProvider';
+import { CONNECTION_NAMES } from '../../connectionModes';
 import { useAppPreferences } from '../../preferences/AppPreferencesContext';
 import { KeyboardSheet, useKeyboardSheet } from '../KeyboardSheet';
 import { NumberKeyboard } from '../NumberKeyboard';
@@ -43,6 +45,10 @@ export interface LobbySettingsPanelProps {
   airDate: string | null;
   seasonNumber: number | null;
   gameInfoStatus: 'idle' | 'loading' | 'not-found';
+  /** The room's transport. */
+  connectionMode?: SessionMode | undefined;
+  /** Switches to the next transport; omitted once a guest has joined. */
+  onConnectionModeCycle?: (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -64,6 +70,8 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
       airDate,
       seasonNumber,
       gameInfoStatus,
+      connectionMode,
+      onConnectionModeCycle,
       onClose,
     } = props;
 
@@ -466,6 +474,32 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
               <View style={styles.settingsTwoCol}>
                 {/* ── Left column: quick toggles ── */}
                 <View style={styles.settingsColLeft}>
+                  {connectionMode && (
+                    <View>
+                      <Text style={styles.label} numberOfLines={1}>CONNECTION</Text>
+                      <Pressable
+                        style={styles.toggleBox}
+                        onPress={onConnectionModeCycle}
+                        disabled={!onConnectionModeCycle}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Connection: ${CONNECTION_NAMES[connectionMode]}`}
+                        accessibilityHint={onConnectionModeCycle
+                          ? 'Switches the room to the next connection type'
+                          : 'Locked while another player is in the room'}
+                        accessibilityState={{ disabled: !onConnectionModeCycle }}
+                      >
+                        <Text
+                          style={[styles.toggleText, !onConnectionModeCycle && styles.toggleLocked]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.6}
+                        >
+                          {CONNECTION_NAMES[connectionMode]}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+
                   <View>
                     <Text style={styles.label} numberOfLines={1}>ANIMATIONS</Text>
                     <Pressable
@@ -762,6 +796,9 @@ const styles = StyleSheet.create({
   },
   toggleTextOff: {
     color: '#444',
+  },
+  toggleLocked: {
+    opacity: 0.45,
   },
   catCountRow: {
     flexDirection: 'row',

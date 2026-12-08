@@ -262,6 +262,28 @@ export class SessionController {
     this.emitState();
   }
 
+  /** True while the local host is alone in its lobby, so it can still
+   *  change the room's transport without stranding a guest. */
+  canChangeLobbyTransport(): boolean {
+    return (
+      this.screen.type === 'lobby' &&
+      this.screen.isHost &&
+      !this.lobbyFadingOut &&
+      !this.lobbyPlayers.some(player => !player.isHost)
+    );
+  }
+
+  /** Re-create the host's lobby on another transport. The room gets a new
+   *  code from that transport's range; a pending resume carries over. */
+  changeLobbyTransport(options: Omit<SessionConnectOptions, 'resume'>): void {
+    if (!this.canChangeLobbyTransport() || this.transport?.mode === options.mode) return;
+    const resume = this.pendingResume;
+    this.connect('create', {
+      ...options,
+      ...(resume ? { resume: { ...resume, mode: options.mode } } : {}),
+    });
+  }
+
   kickRemotePlayerInGame(): void {
     this.transport?.kickRemotePlayer?.();
   }

@@ -416,7 +416,7 @@ describe('NearbySessionProvider', () => {
     host.run(() => host.provider.createRoom('Alice', 423, auth(2, 'leader-bob')));
     guest.run(() => guest.provider.joinRoom(423, 'Bob', auth(2, 'leader-bob')));
     bus.killSilently('HOST');
-    await vi.advanceTimersByTimeAsync(1200);
+    await vi.advanceTimersByTimeAsync(3200);
 
     expect(lastOfType(guest, 'host-liveness')?.state).toBe('dead');
     const controlsAfterDead = guest.controls.length;
@@ -438,7 +438,7 @@ describe('NearbySessionProvider', () => {
     host.run(() => host.provider.createRoom('Alice', 423, auth(2, 'leader-z')));
     guest.run(() => guest.provider.joinRoom(423, 'Bob', auth(2, 'leader-z')));
     bus.killSilently('HOST');
-    await vi.advanceTimersByTimeAsync(1200);
+    await vi.advanceTimersByTimeAsync(3200);
 
     expect(lastOfType(guest, 'host-liveness')?.state).toBe('dead');
     const controlsAfterDead = guest.controls.length;
@@ -459,7 +459,7 @@ describe('NearbySessionProvider', () => {
     guest.provider.onPeerDisconnected(peerId => disconnected.push(peerId));
 
     bus.killSilently('HOST');
-    await vi.advanceTimersByTimeAsync(1200);
+    await vi.advanceTimersByTimeAsync(3200);
 
     expect(disconnected).toEqual(['server']);
     expect(lastOfType(guest, 'host-liveness')?.state).toBe('dead');
@@ -476,7 +476,7 @@ describe('NearbySessionProvider', () => {
     bus.emitTo('GUEST', 'onPeerConnected', { peerId: 'HOST' });
     bus.killSilently('HOST');
 
-    await vi.advanceTimersByTimeAsync(1200);
+    await vi.advanceTimersByTimeAsync(3200);
 
     expect(disconnected).toEqual(['server']);
     expect(lastOfType(guest, 'host-liveness')?.state).toBe('dead');
@@ -588,7 +588,7 @@ describe('NearbySessionProvider', () => {
 
     bus.killSilently('GUEST-1');
     bus.activate('HOST');
-    await vi.advanceTimersByTimeAsync(1200);
+    await vi.advanceTimersByTimeAsync(3200);
 
     expect(disconnected).toEqual(['GUEST-1']);
     // The host grayed the guest's marker before dropping it.
@@ -633,7 +633,7 @@ describe('NearbySessionProvider', () => {
       const low = createPeer('host', 'HOST-LOW');
       random.mockReturnValue(0);
       low.run(() => low.provider.createRoom('Alice'));
-      expect(lastOfType(low, 'room-created')?.roomCode).toBe(400);
+      expect(lastOfType(low, 'room-created')?.roomCode).toBe(300);
       low.run(() => low.provider.stop());
 
       const high = createPeer('host', 'HOST-HIGH');

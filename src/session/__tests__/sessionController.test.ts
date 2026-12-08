@@ -615,6 +615,103 @@ describe('SessionController', () => {
     expect(providers).toHaveLength(2);
   });
 
+  describe('changeLobbyTransport', () => {
+    const base = { playerName: 'Alice', relayHost: 'localhost', relayPort: '8787' };
+
+    async function hostLobby(controller: SessionController, mode: SessionMode, resume?: SavedSnapshot) {
+      controller.connect('create', { ...base, mode, ...(resume ? { resume } : {}) });
+      await flushMicrotasks();
+      const host = providers[providers.length - 1]!;
+      host.emitControl({ type: 'room-created', roomCode: 142, roomId: 'room-1', epoch: 1, leaderId: 'leader-a' });
+      host.emitControl({ type: 'lobby-update', players: [{ peerId: 'host', name: 'Alice', isHost: true }] });
+      return host;
+    }
+
+    it('re-creates a lone host lobby on the new transport with a new code', async () => {
+      const { controller } = makeController();
+      const bluetooth = await hostLobby(controller, 'bluetooth');
+      expect(controller.canChangeLobbyTransport()).toBe(true);
+
+      controller.changeLobbyTransport({ ...base, mode: 'nearby' });
+      await flushMicrotasks();
+
+      expect(bluetooth.stopped).toBe(true);
+      const nearby = providers[providers.length - 1]!;
+      expect(nearby).not.toBe(bluetooth);
+      expect(nearby.mode).toBe('nearby');
+      expect(nearby.role).toBe('host');
+      expect(nearby.createdRooms).toHaveLength(1);
+      expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 0, isHost: true });
+
+      nearby.emitControl({ type: 'room-created', roomCode: 342, roomId: 'room-2', epoch: 1, leaderId: 'leader-b' });
+      expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 342, isHost: true });
+      expect(controller.getState().transport?.mode).toBe('nearby');
+    });
+
+    it('refuses once a guest has joined, and ignores the current transport', async () => {
+      const { controller } = makeController();
+      const bluetooth = await hostLobby(controller, 'bluetooth');
+      const providerCount = providers.length;
+
+      controller.changeLobbyTransport({ ...base, mode: 'bluetooth' });
+      expect(providers).toHaveLength(providerCount);
+
+      bluetooth.emitControl({
+        type: 'lobby-update',
+        players: [
+          { peerId: 'host', name: 'Alice', isHost: true },
+          { peerId: 'guest', name: 'Bob', isHost: false },
+        ],
+      });
+      expect(controller.canChangeLobbyTransport()).toBe(false);
+      controller.changeLobbyTransport({ ...base, mode: 'nearby' });
+
+      expect(providers).toHaveLength(providerCount);
+      expect(bluetooth.stopped).toBe(false);
+      expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 142, isHost: true });
+    });
+
+    it('never lets a guest change the room transport', async () => {
+      const { controller } = makeController();
+      controller.connect({ join: 142 }, { ...base, mode: 'bluetooth' });
+      await flushMicrotasks();
+      const guest = providers[providers.length - 1]!;
+      // Even a lobby list with no other guest must not unlock it for a guest.
+      guest.emitControl({ type: 'lobby-update', players: [{ peerId: 'host', name: 'Bob', isHost: true }] });
+      controller.enterJoinedLobby(142);
+      const providerCount = providers.length;
+
+      expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 142, isHost: false });
+      expect(controller.canChangeLobbyTransport()).toBe(false);
+      controller.changeLobbyTransport({ ...base, mode: 'nearby' });
+
+      expect(providers).toHaveLength(providerCount);
+      expect(guest.stopped).toBe(false);
+    });
+
+    it('carries a pending resume over to the new transport', async () => {
+      const { controller } = makeController();
+      const resume: SavedSnapshot = {
+        state: createInitialState(['Alice', 'Bob']),
+        board: null,
+        mode: 'bluetooth',
+        matchInstanceId: 'match-1',
+        matchStartedAt: 1000,
+        savedAt: 2000,
+      };
+      await hostLobby(controller, 'bluetooth', resume);
+
+      controller.changeLobbyTransport({ ...base, mode: 'nearby' });
+      await flushMicrotasks();
+      const nearby = providers[providers.length - 1]!;
+      nearby.emitControl({ type: 'room-created', roomCode: 342 });
+      controller.startGame({ textToSpeechEnabled: false, buzzPenaltyEnabled: false });
+
+      expect(nearby.startedGames).toHaveLength(1);
+      expect(nearby.startedGames[0]?.resume).toEqual({ state: resume.state, board: null });
+    });
+  });
+
   it('requests leave on LOBBY_KICK and player-kicked', async () => {
     const { controller } = makeController();
     controller.connect({ join: 247 }, {

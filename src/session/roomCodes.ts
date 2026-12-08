@@ -3,8 +3,8 @@ import type { SessionMode } from './sessionProvider';
 export type ConnectionMode = SessionMode;
 
 export const BLUETOOTH_ROOM_MIN = 100;
-export const BLUETOOTH_ROOM_MAX = 399;
-export const NEARBY_ROOM_MIN = 400;
+export const BLUETOOTH_ROOM_MAX = 299;
+export const NEARBY_ROOM_MIN = 300;
 export const NEARBY_ROOM_MAX = 499;
 export const ONLINE_ROOM_MIN = 500;
 export const ONLINE_ROOM_MAX = 999;

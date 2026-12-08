@@ -11,6 +11,8 @@ import {
 } from 'react-native-safe-area-context';
 import { relayUrls } from './session/relayUrl';
 import { connectionModeForRoomCode } from './session/roomCodes';
+import type { SessionMode } from './session/sessionProvider';
+import { hostableConnectionModes } from './ui/connectionModes';
 import {
   DEV_GAME,
   DEV_PLAYERS,
@@ -54,6 +56,9 @@ import { ReconnectingScreen } from './ui/screens/ReconnectingScreen';
 import { MatchHistoryScreen } from './ui/screens/MatchHistoryScreen';
 import { colors } from './ui/theme/tokens';
 
+/** Transports a host can switch between in the lobby. */
+const HOSTABLE_CONNECTION_MODES = hostableConnectionModes(ONLINE_PLAY_ENABLED);
+
 export default function App() {
   const [fontsLoaded] = useFonts({
     Anton_400Regular,
@@ -75,6 +80,7 @@ export default function App() {
   const {
     playerName,
     connectionMode,
+    setConnectionMode,
     relayHost,
     relayPort,
     textToSpeechEnabled,
@@ -311,31 +317,42 @@ export default function App() {
     controller.cancelJoinAttempt();
   }, [controller, transitionAnim]);
 
+  // The room code alone picks the transport for joining (see roomCodes.ts).
   const handleJoinSubmit = useCallback((code: number) => {
     const roomMode = connectionModeForRoomCode(code);
-    if (!roomMode || roomMode === 'nearby') {
-      controller.setJoinError('Enter a Bluetooth or online room code');
+    if (!roomMode) {
+      controller.setJoinError('Enter a room code from 100 to 999');
       return;
     }
     if (!ONLINE_PLAY_ENABLED && roomMode === 'online') {
       controller.setJoinError('Online rooms are not available in this release');
       return;
     }
-    if (roomMode !== connectionMode) {
-      controller.setJoinError(`This is a ${roomMode.toUpperCase()} room. Change Connection in Settings to join it.`);
-      return;
-    }
     controller.setJoinError(null);
     controller.setJoinSearching(true);
     controller.connect({ join: code }, {
-      mode: connectionMode,
+      mode: roomMode,
       playerName,
       relayHost,
       relayPort,
       textToSpeechEnabled,
       timeoutMs: 8000,
     });
-  }, [connectionMode, controller, playerName, relayHost, relayPort, textToSpeechEnabled]);
+  }, [controller, playerName, relayHost, relayPort, textToSpeechEnabled]);
+
+  // Hosts pick the transport in the lobby while they are alone in it. The
+  // choice is remembered for the next room they create.
+  const handleConnectionModeChange = useCallback((mode: SessionMode) => {
+    if (!controller.canChangeLobbyTransport()) return;
+    setConnectionMode(mode);
+    controller.changeLobbyTransport({
+      mode,
+      playerName,
+      relayHost,
+      relayPort,
+      textToSpeechEnabled,
+    });
+  }, [controller, playerName, relayHost, relayPort, setConnectionMode, textToSpeechEnabled]);
 
   const handleHistory = useCallback(() => {
     transitionAnim.stopAnimation();
@@ -466,7 +483,6 @@ export default function App() {
                 }}
                 error={sessionState.joinError}
                 searching={sessionState.joinSearching}
-                connectionMode={connectionMode}
               />
             </View>
           </View>
@@ -482,6 +498,8 @@ export default function App() {
             onNewGame={handleOverlayNewGame}
             onJoinGame={handleOverlayJoinGame}
             sessionMode={sessionState.transport?.mode}
+            connectionModes={HOSTABLE_CONNECTION_MODES}
+            onConnectionModeChange={handleConnectionModeChange}
             gameId={gameId}
             onGameIdChange={setGameId}
             resumeBoard={sessionState.pendingResumeBoard}

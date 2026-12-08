@@ -8,8 +8,10 @@ import {
 } from 'react-native';
 import type { GameData } from '../../data/gameLoader';
 import type { SessionMode } from '../../session/sessionProvider';
+import { nextConnectionMode } from '../connectionModes';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
+import { ConnectionModeButton } from '../components/lobby/ConnectionModeButton';
 import { LobbyBoardBackdrop } from '../components/lobby/LobbyBoardBackdrop';
 import { LobbySettingsPanel, type LobbySettingsPanelHandle } from '../components/lobby/LobbySettingsPanel';
 import { LobbySlotBug, type LobbyPlayer } from '../components/lobby/LobbySlotBug';
@@ -28,6 +30,9 @@ interface LobbyScreenProps {
   onJoinGame?: () => void;
   /** Local sessions preview from the bundled archive; online uses the relay. */
   sessionMode?: SessionMode | undefined;
+  /** Transports the host may switch between while alone in the room. */
+  connectionModes?: readonly SessionMode[];
+  onConnectionModeChange?: (mode: SessionMode) => void;
   gameId?: string;
   onGameIdChange?: (id: string) => void;
   /** A match-history restore supplies its board directly, even if this device
@@ -58,6 +63,19 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const { onStart, onLeave } = props;
   const prefs = useAppPreferences();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
+  // Switching re-creates the room, so only a host with no guest may do it.
+  const { sessionMode, connectionModes, onConnectionModeChange } = props;
+  const canChangeConnection =
+    props.isHost &&
+    !props.fadeOut &&
+    !props.players.some(player => !player.isHost) &&
+    sessionMode != null &&
+    onConnectionModeChange != null &&
+    (connectionModes?.length ?? 0) > 1;
+  const cycleConnectionMode = useCallback(() => {
+    if (!sessionMode || !connectionModes) return;
+    onConnectionModeChange?.(nextConnectionMode(sessionMode, connectionModes));
+  }, [connectionModes, onConnectionModeChange, sessionMode]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const settingsPanelRef = useRef<LobbySettingsPanelHandle | null>(null);
 
@@ -275,14 +293,26 @@ export function LobbyScreen(props: LobbyScreenProps) {
         <Animated.View style={[StyleSheet.absoluteFill, styles.contentLayer]}>
           {/* Bottom section: lobby code above, player bugs at the very bottom */}
           <View style={styles.bottomSection}>
-            <Animated.View style={[styles.codeBlock, { opacity: codeVisible }]}>
-              <Text style={styles.codeValue} allowFontScaling={false}>
-                {props.roomCode > 0 ? props.roomCode : ''}
-              </Text>
-              <Animated.Text style={[styles.codeLabel, { opacity: codeLabelOpacity }]} allowFontScaling={false} numberOfLines={1}>
-                {codeLabelText}
-              </Animated.Text>
-            </Animated.View>
+            <View>
+              <Animated.View style={[styles.codeBlock, { opacity: codeVisible }]}>
+                <Text style={styles.codeValue} allowFontScaling={false}>
+                  {props.roomCode > 0 ? props.roomCode : ''}
+                </Text>
+                <Animated.Text style={[styles.codeLabel, { opacity: codeLabelOpacity }]} allowFontScaling={false} numberOfLines={1}>
+                  {codeLabelText}
+                </Animated.Text>
+              </Animated.View>
+
+              {/* Transport icon, right-aligned above the right player card */}
+              {sessionMode && (
+                <Animated.View style={[styles.connectionMode, { opacity: codeVisible }]}>
+                  <ConnectionModeButton
+                    mode={sessionMode}
+                    onPress={canChangeConnection ? cycleConnectionMode : undefined}
+                  />
+                </Animated.View>
+              )}
+            </View>
 
             <View style={styles.playerRow}>
               {sortedSlots.map((player, i) => (
@@ -318,6 +348,8 @@ export function LobbyScreen(props: LobbyScreenProps) {
               airDate={airDate}
               seasonNumber={seasonNumber}
               gameInfoStatus={gameInfoStatus}
+              connectionMode={sessionMode}
+              onConnectionModeCycle={canChangeConnection ? cycleConnectionMode : undefined}
               onClose={() => setShowAdvanced(false)}
             />
           )}
@@ -420,6 +452,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
     paddingTop: 8,  // Anton ascenders clip without breathing room
+  },
+  connectionMode: {
+    position: 'absolute',
+    right: 0,
+    bottom: 12,  // sits on the code block's bottom margin, just above the cards
   },
   codeLabel: {
     fontFamily: typeTokens.board,

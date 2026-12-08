@@ -22,7 +22,8 @@ module.exports = {
     infoPlist: {
       NSBluetoothAlwaysUsageDescription: 'JE Trivia uses Bluetooth to host and join games with nearby players when Wi-Fi is unavailable.',
       NSLocalNetworkUsageDescription: 'JE Trivia uses your local network to find and join games hosted by nearby players.',
-      NSBonjourServices: ['_jetrivia._tcp'],
+      // MultipeerConnectivity (Wi-Fi rooms) browses service type "je-trivia".
+      NSBonjourServices: ['_je-trivia._tcp', '_je-trivia._udp'],
     },
   },
   android: {

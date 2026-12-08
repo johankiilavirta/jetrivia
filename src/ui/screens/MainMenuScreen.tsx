@@ -414,23 +414,6 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
                     </Text>
                   </View>
 
-                  {prefs.onlinePlayEnabled && (
-                    <View style={styles.settingGroup}>
-                      <Text style={styles.label} numberOfLines={1}>BLUETOOTH</Text>
-                      <Pressable
-                        accessibilityRole="switch"
-                        accessibilityState={{ checked: prefs.connectionMode === 'bluetooth' }}
-                        style={styles.toggleBox}
-                        onPress={() => prefs.setConnectionMode(
-                          prefs.connectionMode === 'bluetooth' ? 'online' : 'bluetooth',
-                        )}
-                      >
-                        <Text style={[styles.toggleText, prefs.connectionMode === 'online' && styles.toggleTextOff]}>
-                          {prefs.connectionMode === 'bluetooth' ? 'ON' : 'OFF'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )}
                 </View>
 
                 {/* ── Right column: toggles + advanced ── */}
