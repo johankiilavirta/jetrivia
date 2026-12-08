@@ -166,14 +166,23 @@ export function LobbyScreen(props: LobbyScreenProps) {
     enter: canStart ? requestStart : null,
   });
 
-  const lobbyPanResponder = PanResponder.create({
+  const gestureStateRef = useRef({
+    showAdvanced,
+    canStart,
+    leaveLobby,
+    requestStart,
+  });
+  gestureStateRef.current = { showAdvanced, canStart, leaveLobby, requestStart };
+
+  const lobbyPanResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) => {
-      if (showAdvanced || leavingRef.current || startRequestedRef.current) return false;
+      const s = gestureStateRef.current;
+      if (s.showAdvanced || leavingRef.current || startRequestedRef.current) return false;
       const horizontal =
         Math.abs(gesture.dx) > 12 &&
         Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.35;
       const verticalStart =
-        canStart &&
+        s.canStart &&
         gesture.dy < -12 &&
         Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.35;
       return horizontal || verticalStart;
@@ -208,6 +217,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
       startDragY.setValue(-resisted);
     },
     onPanResponderRelease: (_event, gesture) => {
+      const s = gestureStateRef.current;
       if (gestureAxisRef.current === 'horizontal') {
         const committed =
           Math.abs(dragXRef.current) >= EXIT_COMMIT_DISTANCE ||
@@ -216,56 +226,65 @@ export function LobbyScreen(props: LobbyScreenProps) {
             Math.abs(gesture.vx) >= EXIT_COMMIT_VELOCITY
           );
         if (committed) {
-          leaveLobby();
+          s.leaveLobby();
           return;
         }
       } else if (gestureAxisRef.current === 'vertical') {
         const committed =
           -dragYRef.current >= START_COMMIT_DISTANCE ||
           (-dragYRef.current >= 40 && -gesture.vy >= START_COMMIT_VELOCITY);
-        if (committed) requestStart();
+        if (committed) s.requestStart();
       }
       returnGestureToRest();
     },
     onPanResponderTerminate: returnGestureToRest,
-  });
+  }), [pageX, returnGestureToRest, startDragY]);
 
-  const dragLeftChevronOpacity = pageX.interpolate({
-    inputRange: [-EXIT_COMMIT_DISTANCE, -20, 0],
-    outputRange: [1, 0.4, 0],
-    extrapolate: 'clamp',
-  });
-  const dragLeftChevronTranslateX = pageX.interpolate({
-    inputRange: [-EXIT_COMMIT_DISTANCE, 0],
-    outputRange: [0, 68],
-    extrapolate: 'clamp',
-  });
-  const dragRightChevronOpacity = pageX.interpolate({
-    inputRange: [0, 20, EXIT_COMMIT_DISTANCE],
-    outputRange: [0, 0.4, 1],
-    extrapolate: 'clamp',
-  });
-  const dragRightChevronTranslateX = pageX.interpolate({
-    inputRange: [0, EXIT_COMMIT_DISTANCE],
-    outputRange: [-68, 0],
-    extrapolate: 'clamp',
-  });
-
-  const startPillOpacity = startDragY.interpolate({
-    inputRange: [-START_COMMIT_DISTANCE, -20, 0],
-    outputRange: [1, 0.4, 0],
-    extrapolate: 'clamp',
-  });
-  const startPillTranslateY = startDragY.interpolate({
-    inputRange: [-START_COMMIT_DISTANCE, 0],
-    outputRange: [0, 68],
-    extrapolate: 'clamp',
-  });
-  const gameStartCoverOpacity = contentOpacity.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
+  const {
+    dragLeftChevronOpacity,
+    dragLeftChevronTranslateX,
+    dragRightChevronOpacity,
+    dragRightChevronTranslateX,
+    startPillOpacity,
+    startPillTranslateY,
+    gameStartCoverOpacity,
+  } = useMemo(() => ({
+    dragLeftChevronOpacity: pageX.interpolate({
+      inputRange: [-EXIT_COMMIT_DISTANCE, -20, 0],
+      outputRange: [1, 0.4, 0],
+      extrapolate: 'clamp',
+    }),
+    dragLeftChevronTranslateX: pageX.interpolate({
+      inputRange: [-EXIT_COMMIT_DISTANCE, 0],
+      outputRange: [0, 68],
+      extrapolate: 'clamp',
+    }),
+    dragRightChevronOpacity: pageX.interpolate({
+      inputRange: [0, 20, EXIT_COMMIT_DISTANCE],
+      outputRange: [0, 0.4, 1],
+      extrapolate: 'clamp',
+    }),
+    dragRightChevronTranslateX: pageX.interpolate({
+      inputRange: [0, EXIT_COMMIT_DISTANCE],
+      outputRange: [-68, 0],
+      extrapolate: 'clamp',
+    }),
+    startPillOpacity: startDragY.interpolate({
+      inputRange: [-START_COMMIT_DISTANCE, -20, 0],
+      outputRange: [1, 0.4, 0],
+      extrapolate: 'clamp',
+    }),
+    startPillTranslateY: startDragY.interpolate({
+      inputRange: [-START_COMMIT_DISTANCE, 0],
+      outputRange: [0, 68],
+      extrapolate: 'clamp',
+    }),
+    gameStartCoverOpacity: contentOpacity.interpolate({
+      inputRange: [0, 1],
+      outputRange: [1, 0],
+      extrapolate: 'clamp',
+    }),
+  }), [contentOpacity, pageX, startDragY]);
 
   return (
     <View style={styles.root} {...lobbyPanResponder.panHandlers}>

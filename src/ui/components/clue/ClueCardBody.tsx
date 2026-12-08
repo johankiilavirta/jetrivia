@@ -176,24 +176,26 @@ export function ClueCardBody({
                 {sanitizeText(clue.answer).toUpperCase()}
               </Text>
             </View>
-            <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={styles.clueMeasure}
-            >
-              <Text
-                key={`measure:${fitKey}:${clueFontSize}`}
-                style={[
-                  styles.clueText,
-                  { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
-                ]}
-                allowFontScaling={false}
-                onTextLayout={handleClueTextLines}
+            {Platform.OS !== 'web' && (
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={styles.clueMeasure}
               >
-                {displayedClueText}
-              </Text>
-            </View>
+                <Text
+                  key={`measure:${fitKey}:${clueFontSize}`}
+                  style={[
+                    styles.clueText,
+                    { fontSize: clueFontSize, lineHeight: clueLineHeight(clueFontSize) },
+                  ]}
+                  allowFontScaling={false}
+                  onTextLayout={handleClueTextLines}
+                >
+                  {displayedClueText}
+                </Text>
+              </View>
+            )}
           </>
         )}
         <Animated.View

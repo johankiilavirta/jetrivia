@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 import type { CellRect } from './BoardCell';
 import { CARD_SIDE_INSET } from './clue/layout';
@@ -52,41 +52,39 @@ export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExp
   }, [willAnimate, progress]);
 
   const cardWidth = ow * CARD_WIDTH_FRACTION;
-  const start = initialFromRect
-    ? {
-        cx: initialFromRect.x + initialFromRect.width / 2,
-        cy: initialFromRect.y + initialFromRect.height / 2,
-        k: initialFromRect.width / cardWidth,
-      }
-    : null;
+  const startCx = initialFromRect ? initialFromRect.x + initialFromRect.width / 2 : null;
+  const startCy = initialFromRect ? initialFromRect.y + initialFromRect.height / 2 : null;
+  const startK = initialFromRect ? initialFromRect.width / cardWidth : null;
 
   // Scale is uniform and anchored at the overlay's center, so we translate
   // to put the card's center over the cell's center at the start. The card's
   // visual center sits bottomInset/2 above the overlay center (its layout
   // leaves bottomInset clear at the bottom), and that offset shrinks with
   // the scale — hence the `k` term.
-  const transform = start
-    ? [
-        {
-          translateX: progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [start.cx - ow / 2, 0],
-          }),
-        },
-        {
-          translateY: progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [start.cy - oh / 2 + (bottomInset / 2) * start.k, 0],
-          }),
-        },
-        {
-          scale: progress.interpolate({
-            inputRange: [0, 1],
-            outputRange: [start.k, 1],
-          }),
-        },
-      ]
-    : [];
+  const transform = useMemo(() => (
+    startCx != null && startCy != null && startK != null
+      ? [
+          {
+            translateX: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [startCx - ow / 2, 0],
+            }),
+          },
+          {
+            translateY: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [startCy - oh / 2 + (bottomInset / 2) * startK, 0],
+            }),
+          },
+          {
+            scale: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [startK, 1],
+            }),
+          },
+        ]
+      : []
+  ), [bottomInset, oh, ow, progress, startCx, startCy, startK]);
 
   return (
     <Animated.View

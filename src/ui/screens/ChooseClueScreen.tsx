@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 import type { GameState } from '../../engine/types';
 import { Board } from '../components/Board';
 import type { CellRect } from '../components/BoardCell';
@@ -64,8 +64,9 @@ export function ChooseClueScreen({
   // recompute when the cell grows, leaving stale tiny/mid-reflow text. Using
   // onLayout (not useWindowDimensions) keys off the size the board actually
   // gets, which is correct even when window metrics are stale at launch.
-  const [boardKey, setBoardKey] = useState<string | null>(null);
-  const boardKeyRef = useRef<string | null>(null);
+  const isWeb = Platform.OS === 'web';
+  const [boardKey, setBoardKey] = useState<string | null>(() => (isWeb ? 'web' : null));
+  const boardKeyRef = useRef<string | null>(isWeb ? 'web' : null);
 
   // Keep the board fully rendered behind an opaque cover while its native
   // text layout settles. An opacity-zero parent can suppress TextLayout events
@@ -73,6 +74,8 @@ export function ChooseClueScreen({
   // without exposing intermediate font sizes.
   const revealCoverOpacity = useRef(new Animated.Value(1)).current;
   const revealedRef = useRef(false);
+  const onBoardVisibleRef = useRef(onBoardVisible);
+  onBoardVisibleRef.current = onBoardVisible;
   const handleBoardReady = useCallback(() => {
     if (revealedRef.current) return;
     revealedRef.current = true;
@@ -81,15 +84,15 @@ export function ChooseClueScreen({
       duration: 220,
       useNativeDriver: true,
     }).start(({ finished }) => {
-      if (finished) onBoardVisible?.();
+      if (finished) onBoardVisibleRef.current?.();
     });
-  }, [onBoardVisible, revealCoverOpacity]);
+  }, [revealCoverOpacity]);
 
   return (
     <View style={styles.screen}>
       <View
         style={styles.boardWrap}
-        onLayout={e => {
+        onLayout={isWeb ? undefined : (e => {
           const { width, height } = e.nativeEvent.layout;
           const key = `${Math.round(width)}x${Math.round(height)}`;
           if (boardKeyRef.current !== null && boardKeyRef.current !== key) {
@@ -98,11 +101,11 @@ export function ChooseClueScreen({
           }
           boardKeyRef.current = key;
           setBoardKey(key);
-        }}
+        })}
       >
         {boardKey !== null && (
           <Board
-            key={boardKey}
+            key={isWeb ? undefined : boardKey}
             board={board}
             burnedClueIds={state.burnedClueIds}
             locked={locked}

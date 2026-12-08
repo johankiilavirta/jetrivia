@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { AnswerKeyboard } from '../AnswerKeyboard';
 import { NumberKeyboard } from '../NumberKeyboard';
 import { colors, type as typeTokens } from '../../theme/tokens';
+import { BlinkingCaret } from './BlinkingCaret';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from './layout';
 
 const SHEET_RADIUS = 18;
@@ -59,21 +60,17 @@ export function ClueAnswerSheet({
   dragFade,
   onSheetLayout,
 }: ClueAnswerSheetProps) {
-  const caretBlink = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    caretBlink.setValue(1);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(caretBlink, { toValue: 0, duration: 40, delay: 520, useNativeDriver: true }),
-        Animated.timing(caretBlink, { toValue: 1, duration: 40, delay: 520, useNativeDriver: true }),
-      ]),
-    );
-    requestAnimationFrame(() => loop.start());
-    return () => loop.stop();
-  }, [caretBlink]);
-
   const inputRef = useRef({ answer, onAnswerChange, keyboardType, maxInputValue });
   inputRef.current = { answer, onAnswerChange, keyboardType, maxInputValue };
+
+  const sheetTranslateY = useMemo(() => Animated.add(panelRise, kbDrag), [kbDrag, panelRise]);
+  const answerZoneOpacity = useMemo(
+    () => Animated.multiply(answerOpacity, dragFade),
+    [answerOpacity, dragFade],
+  );
+
+  const showLetters = useCallback(() => onKeyboardTypeChange('text'), [onKeyboardTypeChange]);
+  const showNumbers = useCallback(() => onKeyboardTypeChange('number'), [onKeyboardTypeChange]);
 
   const insertChar = useCallback((ch: string) => {
     const s = inputRef.current;
@@ -107,7 +104,7 @@ export function ClueAnswerSheet({
               ? 0
               : sheetOpacity,
         },
-        { transform: [{ translateY: Animated.add(panelRise, kbDrag) }] },
+        { transform: [{ translateY: sheetTranslateY }] },
       ]}
     >
       <View
@@ -119,14 +116,10 @@ export function ClueAnswerSheet({
         onLayout={onSheetLayout}
       >
         <Pressable onPress={() => {}} style={styles.sheetInner}>
-          <Animated.View style={[styles.answerZone, { opacity: Animated.multiply(answerOpacity, dragFade) }]}>
+          <Animated.View style={[styles.answerZone, { opacity: answerZoneOpacity }]}>
             {caretPosition === 'start' && (
-              <Animated.View
-                style={[
-                  styles.caret,
-                  caretColor ? { backgroundColor: caretColor } : undefined,
-                  { opacity: caretBlink },
-                ]}
+              <BlinkingCaret
+                style={[styles.caret, caretColor ? { backgroundColor: caretColor } : undefined]}
               />
             )}
             <Text
@@ -140,12 +133,8 @@ export function ClueAnswerSheet({
               {answer ? `${inputPrefix}${answer}` : placeholder}
             </Text>
             {caretPosition === 'end' && (
-              <Animated.View
-                style={[
-                  styles.caret,
-                  caretColor ? { backgroundColor: caretColor } : undefined,
-                  { opacity: caretBlink },
-                ]}
+              <BlinkingCaret
+                style={[styles.caret, caretColor ? { backgroundColor: caretColor } : undefined]}
               />
             )}
           </Animated.View>
@@ -156,14 +145,14 @@ export function ClueAnswerSheet({
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
                   final={isFinalRound}
-                  {...(keyboardType === 'text' ? { onLetters: () => onKeyboardTypeChange('text') } : {})}
+                  {...(keyboardType === 'text' ? { onLetters: showLetters } : {})}
                   {...(onMaxWager ? { onMaxWager } : {})}
                 />
               ) : (
                 <AnswerKeyboard
                   onInsert={insertChar}
                   onBackspace={backspaceChar}
-                  onNumbers={() => onKeyboardTypeChange('number')}
+                  onNumbers={showNumbers}
                   final={isFinalRound}
                 />
               )}
