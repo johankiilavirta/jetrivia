@@ -24,5 +24,3 @@ JE Trivia is in review for release on the App Store.
 npm install
 npx expo run:ios --device   # Bluetooth needs a real iPhone
 ```
-
-[View automated test runs](https://github.com/johankiilavirta/jeopardy/actions/workflows/ci.yml)
