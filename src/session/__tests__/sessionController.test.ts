@@ -229,6 +229,32 @@ describe('SessionController', () => {
     expect(providers[providers.length - 1]!.role).toBe('host');
   });
 
+  it.each([
+    ['online', 623],
+    ['bluetooth', 247],
+    ['nearby', 345],
+  ] as const)('times out a silent %s rejoin after 3s and retries 3s later', async (mode, roomCode) => {
+    const { controller } = makeController();
+    controller.reconnectReturningGuest({
+      mode, roomCode, playerName: 'Bob', relayHost: 'localhost', relayPort: '8787',
+      roomId: 'room-1', epoch: 1, leaderId: 'leader-a', isHost: false,
+      matchInstanceId: 'match-1', matchStartedAt: 1000, savedAt: 2000,
+    });
+    await flushMicrotasks();
+    const first = providers[0]!;
+    expect(first.joinedRooms).toHaveLength(1);
+    vi.advanceTimersByTime(2999);
+    expect(first.stopped).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(first.stopped).toBe(true);
+    vi.advanceTimersByTime(2999);
+    expect(providers).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    await flushMicrotasks();
+    expect(providers[1]?.joinedRooms[0]?.roomCode).toBe(roomCode);
+    controller.dispose();
+  });
+
   it('times out a join attempt when no room response arrives', async () => {
     const { controller } = makeController();
     controller.setScreen({ type: 'join' });

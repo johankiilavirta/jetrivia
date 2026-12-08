@@ -588,10 +588,7 @@ export class SessionController {
     const attempt: RejoinAttempt = { run, transport, settled: false, syncingGame: false };
     const isCurrentTransport = () => !this.disposed && this.transport === transport;
 
-    run.welcomeTimer = setTimeout(
-      () => this.retryRejoin(attempt),
-      run.isLocal ? this.timings.localConnectionTimeoutMs : this.timings.connectionTimeoutMs,
-    );
+    run.welcomeTimer = setTimeout(() => this.retryRejoin(attempt), this.timings.rejoinResponseTimeoutMs);
 
     transport.onError(() => {
       if (!isCurrentTransport()) return;
