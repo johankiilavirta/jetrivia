@@ -246,7 +246,7 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       exitDirectionRef.current = null;
       Animated.spring(pageX, { toValue: 0, speed: 14, bounciness: 4, useNativeDriver: true }).start();
     },
-  }), [chevronVisible, onBack, pageX, width]);
+  }), [chevronVisible, onBack, pageX]);
 
   if (selectedMatch) {
     const sorted = [...selectedMatch.players].sort((a, b) => b.score - a.score);

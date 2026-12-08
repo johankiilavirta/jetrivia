@@ -20,15 +20,16 @@ interface CategoryCellProps {
 }
 
 export function CategoryCell({ name, flashDelay, precomputedFit, maxFontSize = 44, onFinalTextLayout }: CategoryCellProps) {
-  const textOpacity = useRef(new Animated.Value(flashDelay != null ? 0 : 1)).current;
+  const mountFlashDelay = useRef(flashDelay).current;
+  const textOpacity = useRef(new Animated.Value(mountFlashDelay != null ? 0 : 1)).current;
 
   useEffect(() => {
-    if (flashDelay == null) return;
+    if (mountFlashDelay == null) return;
     const t = setTimeout(() => {
       Animated.timing(textOpacity, { toValue: 1, duration: 80, easing: Easing.out(Easing.ease), useNativeDriver: true }).start();
-    }, flashDelay);
+    }, mountFlashDelay);
     return () => clearTimeout(t);
-  }, []); // mount-only
+  }, [mountFlashDelay, textOpacity]);
 
   return (
     <View style={styles.cell}>

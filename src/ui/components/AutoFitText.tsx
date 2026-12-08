@@ -160,12 +160,14 @@ export function AutoFitText({
   const family = (flat.fontFamily as string) ?? 'System';
   const weight = (flat.fontWeight as string) ?? '400';
 
+  const boxW = box?.w ?? 0;
+  const boxH = box?.h ?? 0;
   const result = useMemo(
     () =>
-      box && box.w > 0 && box.h > 0
-        ? fit(children, box.w, box.h, family, weight, widthScale, lineHeightRatio, maxLines, min, max)
+      boxW > 0 && boxH > 0
+        ? fit(children, boxW, boxH, family, weight, widthScale, lineHeightRatio, maxLines, min, max)
         : null,
-    [children, box?.w, box?.h, family, weight, widthScale, lineHeightRatio, maxLines, min, max],
+    [children, boxW, boxH, family, weight, widthScale, lineHeightRatio, maxLines, min, max],
   );
 
   const onLayout = (e: LayoutChangeEvent) => {
