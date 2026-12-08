@@ -550,7 +550,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
           {props.isHost && showAdvanced && (
             <LobbySettingsPanel
               ref={settingsPanelRef}
-              isHost={props.isHost}
               gameId={props.gameId}
               onGameIdChange={props.onGameIdChange}
               buzzerDelay={props.buzzerDelay}

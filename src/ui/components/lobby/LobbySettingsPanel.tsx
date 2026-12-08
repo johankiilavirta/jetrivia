@@ -30,7 +30,6 @@ export interface LobbySettingsPanelHandle {
 }
 
 export interface LobbySettingsPanelProps {
-  isHost: boolean;
   gameId?: string | undefined;
   onGameIdChange?: ((id: string) => void) | undefined;
   buzzerDelay?: string | undefined;
@@ -52,7 +51,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
     const { height } = useWindowDimensions();
     const prefs = useAppPreferences();
     const {
-      isHost,
       gameId,
       onGameIdChange,
       buzzerDelay,
@@ -75,7 +73,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
     const settingsDragX = useRef(new Animated.Value(0)).current;
     const settingsDragY = useRef(new Animated.Value(0)).current;
     const settingsAxisRef = useRef<'horizontal' | 'vertical' | null>(null);
-    const settingsDragYRef = useRef(0);
     const settingsScrollOffsetRef = useRef(0);
     const settingsClosingRef = useRef(false);
     const [settingsContentH, setSettingsContentH] = useState(0);
@@ -146,6 +143,9 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
       },
       () => setKeyboardField('gameId'),
     );
+    // Depend on these stable fields, not `sheet`, so the callbacks and
+    // PanResponder below are not rebuilt on every render.
+    const { close: closeSheet, visible: sheetVisible } = sheet;
 
     const insertGameIdDigit = useCallback((digit: string) => {
       if (keyboardFieldRef.current === 'buzzerDelay') {
@@ -169,7 +169,7 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
     useEffect(() => {
       if (typeof window === 'undefined' || !window.addEventListener) return;
       const handler = (e: KeyboardEvent) => {
-        if (!sheet.visible) return;
+        if (!sheetVisible) return;
         if (/^\d$/.test(e.key)) {
           e.preventDefault();
           insertGameIdDigit(e.key);
@@ -178,12 +178,12 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
           backspaceGameId();
         } else if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'ArrowDown') {
           e.preventDefault();
-          sheet.close();
+          closeSheet();
         }
       };
       window.addEventListener('keydown', handler);
       return () => window.removeEventListener('keydown', handler);
-    }, [backspaceGameId, sheet, insertGameIdDigit]);
+    }, [backspaceGameId, closeSheet, insertGameIdDigit, sheetVisible]);
 
     // ── Open on mount, close with reverse two-phase animation ────────────────
 
@@ -213,7 +213,7 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
     const closeSettings = useCallback(() => {
       if (settingsClosingRef.current) return;
       settingsClosingRef.current = true;
-      sheet.close();
+      closeSheet();
       // Phase 1: fade out content.
       Animated.timing(settingsContentOpacity, {
         toValue: 0,
@@ -233,7 +233,7 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
           else settingsClosingRef.current = false;
         });
       });
-    }, [gradientH, settingsContentOpacity, sheet]);
+    }, [closeSheet, gradientH, settingsContentOpacity]);
 
     useImperativeHandle(ref, () => ({ close: closeSettings }), [closeSettings]);
 
@@ -348,7 +348,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
         onMoveShouldSetPanResponderCapture: (_e, gesture) => shouldCaptureSettingsDismiss(gesture),
         onPanResponderGrant: () => {
           settingsAxisRef.current = null;
-          settingsDragYRef.current = 0;
           settingsDragX.setValue(0);
           settingsDragY.setValue(0);
         },
@@ -363,7 +362,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
           if (settingsAxisRef.current === 'horizontal') {
             settingsDragX.setValue(gesture.dx);
           } else if (ENABLE_SETTINGS_VERTICAL_DISMISS && settingsAxisRef.current === 'vertical') {
-            settingsDragYRef.current = Math.max(0, gesture.dy);
             settingsDragY.setValue(Math.max(0, gesture.dy));
           }
         },
@@ -372,14 +370,12 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
             (settingsAxisRef.current === 'horizontal' && (Math.abs(gesture.dx) > SETTINGS_COMMIT || Math.abs(gesture.vx) > 0.7)) ||
             (ENABLE_SETTINGS_VERTICAL_DISMISS && settingsAxisRef.current === 'vertical' && (gesture.dy > SETTINGS_COMMIT || gesture.vy > 0.7));
           settingsAxisRef.current = null;
-          settingsDragYRef.current = 0;
           settingsDragX.setValue(0);
           settingsDragY.setValue(0);
           if (committed) closeSettings();
         },
         onPanResponderTerminate: () => {
           settingsAxisRef.current = null;
-          settingsDragYRef.current = 0;
           settingsDragX.setValue(0);
           settingsDragY.setValue(0);
         },
@@ -515,21 +511,19 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
                     </Pressable>
                   </View>
 
-                  {isHost && (
-                    <View>
-                      <Text style={styles.label} numberOfLines={1}>TEXT TO SPEECH</Text>
-                      <Pressable
-                        accessibilityRole="switch"
-                        accessibilityState={{ checked: prefs.textToSpeechEnabled }}
-                        style={styles.toggleBox}
-                        onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
-                      >
-                        <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
-                          {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )}
+                  <View>
+                    <Text style={styles.label} numberOfLines={1}>TEXT TO SPEECH</Text>
+                    <Pressable
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: prefs.textToSpeechEnabled }}
+                      style={styles.toggleBox}
+                      onPress={() => prefs.setTextToSpeechEnabled(!prefs.textToSpeechEnabled)}
+                    >
+                      <Text style={[styles.toggleText, !prefs.textToSpeechEnabled && styles.toggleTextOff]}>
+                        {prefs.textToSpeechEnabled ? 'ON' : 'OFF'}
+                      </Text>
+                    </Pressable>
+                  </View>
 
                   <View>
                     <Text style={styles.label} numberOfLines={1}>CATEGORIES</Text>
