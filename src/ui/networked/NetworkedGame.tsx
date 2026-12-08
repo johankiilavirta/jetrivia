@@ -68,7 +68,9 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     rect: CellRect;
   } | null>(null);
   const selectedCellRef = useRef<{ clueId: number; rect: CellRect } | null>(null);
-  const [boardCellRects, setBoardCellRects] = useState<Record<number, CellRect>>({});
+  const boardCellRectsRef = useRef<Record<number, CellRect>>({});
+  const waitingClueIdRef = useRef<number | null>(null);
+  const [, setRectReadyCount] = useState(0);
   const lastFeedbackStatusRef = useRef<GameStatus | null>(null);
 
   const { gameState, fadeToBlackAnim, remoteAnimationClueId } = useVisibleGameState({
@@ -105,19 +107,20 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
 
   const playerId = initialState?.playerId ?? null;
   const handleBoardCellRect = useCallback((clueId: number, rect: CellRect) => {
-    setBoardCellRects(current => {
-      const previous = current[clueId];
-      if (
-        previous &&
-        previous.x === rect.x &&
-        previous.y === rect.y &&
-        previous.width === rect.width &&
-        previous.height === rect.height
-      ) {
-        return current;
-      }
-      return { ...current, [clueId]: rect };
-    });
+    const previous = boardCellRectsRef.current[clueId];
+    if (
+      previous &&
+      previous.x === rect.x &&
+      previous.y === rect.y &&
+      previous.width === rect.width &&
+      previous.height === rect.height
+    ) {
+      return;
+    }
+    boardCellRectsRef.current[clueId] = rect;
+    if (waitingClueIdRef.current === clueId) {
+      setRectReadyCount(c => c + 1);
+    }
   }, []);
   const introShownRef = useRef<Set<number>>(new Set());
   const [introRound, setIntroRound] = useState<number | null>(null);
@@ -305,6 +308,23 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     onPanResponderTerminate: () => {},
   }), [settingsDisabled]);
 
+  const displayedClue = gameState?.activeClue ?? optimisticSelection?.clue ?? null;
+  const displayedClueRect =
+    displayedClue && selectedCellRef.current?.clueId === displayedClue.id
+      ? selectedCellRef.current.rect
+      : displayedClue
+        ? boardCellRectsRef.current[displayedClue.id] ?? null
+        : null;
+  const waitingForRemoteClueRect =
+    animationsEnabled &&
+    displayedClue?.id === remoteAnimationClueId &&
+    displayedClueRect == null;
+  const waitingClueId = waitingForRemoteClueRect && displayedClue ? displayedClue.id : null;
+
+  useLayoutEffect(() => {
+    waitingClueIdRef.current = waitingClueId;
+  }, [waitingClueId]);
+
   if (!gameState || !playerId) {
     return (
       <View style={styles.connecting}>
@@ -314,22 +334,11 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   }
 
   const onStand = judgedPlayerId(gameState);
-  const displayedClue = gameState.activeClue ?? optimisticSelection?.clue ?? null;
-  const displayedClueRect =
-    displayedClue && selectedCellRef.current?.clueId === displayedClue.id
-      ? selectedCellRef.current.rect
-      : displayedClue
-        ? boardCellRects[displayedClue.id] ?? null
-        : null;
   const displayedClueWillAnimate =
     !!displayedClue &&
     animationsEnabled &&
     displayedClue.id !== -1 &&
     displayedClueRect != null;
-  const waitingForRemoteClueRect =
-    animationsEnabled &&
-    displayedClue?.id === remoteAnimationClueId &&
-    displayedClueRect == null;
 
   const isFinalClue = displayedClue?.id === -1;
 

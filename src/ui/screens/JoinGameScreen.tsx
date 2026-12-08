@@ -172,7 +172,7 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       toValue: 1,
       duration: CARD_EXPAND_MS,
       easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     });
     expansion.start(({ finished }) => {
       if (!finished) return;
@@ -241,62 +241,95 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   };
   const target = targetRect ?? source;
   const textTarget = targetTextRect ?? source;
-  const frame = {
-    left: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.x, target.x],
+  const sourceCx = source.x + source.width / 2;
+  const sourceCy = source.y + source.height / 2;
+  const targetW = Math.max(1, target.width);
+  const targetH = Math.max(1, target.height);
+  const cardDx = sourceCx - (target.x + targetW / 2);
+  const cardDy = sourceCy - (target.y + targetH / 2);
+  const cardScaleX = source.width / targetW;
+  const cardScaleY = source.height / targetH;
+  const labelDx = sourceCx - (textTarget.x + textTarget.width / 2);
+  const labelDy = sourceCy - (textTarget.y + textTarget.height / 2);
+
+  const {
+    frame,
+    backdropOpacity,
+    goldLabelOpacity,
+    whiteLabelOpacity,
+    sharedLabelFrame,
+  } = useMemo(() => ({
+    frame: {
+      left: target.x,
+      top: target.y,
+      width: targetW,
+      height: targetH,
+      transform: [
+        {
+          translateX: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [cardDx, 0],
+          }),
+        },
+        {
+          translateY: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [cardDy, 0],
+          }),
+        },
+        {
+          scaleX: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [cardScaleX, 1],
+          }),
+        },
+        {
+          scaleY: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [cardScaleY, 1],
+          }),
+        },
+      ],
+    },
+    backdropOpacity: cardProgress.interpolate({
+      inputRange: [0, 0.55, 1],
+      outputRange: [0, 0, 1],
     }),
-    top: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.y, target.y],
+    goldLabelOpacity: cardProgress.interpolate({
+      inputRange: [0, 0.55, 1],
+      outputRange: [1, 1, 0],
     }),
-    width: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.width, target.width],
+    whiteLabelOpacity: cardProgress.interpolate({
+      inputRange: [0, 0.55, 1],
+      outputRange: [0, 0, 1],
     }),
-    height: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.height, target.height],
-    }),
-    borderRadius: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [6, 0],
-    }),
-  };
-  const backdropOpacity = cardProgress.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [0, 0, 1],
-  });
-  const sharedLabelColor = cardProgress.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [colors.gold, colors.gold, colors.categoryText],
-  });
-  const sharedLabelFontSize = cardProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [18, 26],
-  });
-  const sharedLabelLineHeight = cardProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [24, 38],
-  });
-  const sharedLabelFrame = {
-    left: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.x, textTarget.x],
-    }),
-    top: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.y, textTarget.y],
-    }),
-    width: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.width, textTarget.width],
-    }),
-    height: cardProgress.interpolate({
-      inputRange: [0, 1],
-      outputRange: [source.height, textTarget.height],
-    }),
-  };
+    sharedLabelFrame: {
+      left: textTarget.x,
+      top: textTarget.y,
+      width: textTarget.width,
+      height: textTarget.height,
+      transform: [
+        {
+          translateX: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [labelDx, 0],
+          }),
+        },
+        {
+          translateY: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [labelDy, 0],
+          }),
+        },
+        {
+          scale: cardProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [18 / 26, 1],
+          }),
+        },
+      ],
+    },
+  }), [cardDx, cardDy, cardProgress, cardScaleX, cardScaleY, labelDx, labelDy, target.x, target.y, targetH, targetW, textTarget.height, textTarget.width, textTarget.x, textTarget.y]);
   const onBackRef = useRef(props.onBack);
   onBackRef.current = props.onBack;
 
@@ -403,18 +436,16 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
               pointerEvents="none"
               style={[styles.sharedLabelFrame, sharedLabelFrame]}
             >
-            <Animated.Text
-              style={[
-                styles.sharedLabel,
-                {
-                  color: sharedLabelColor,
-                  fontSize: sharedLabelFontSize,
-                  lineHeight: sharedLabelLineHeight,
-                },
-              ]}
-            >
-              JOIN GAME
-            </Animated.Text>
+              <Animated.Text
+                style={[styles.sharedLabel, styles.sharedLabelGold, { opacity: goldLabelOpacity }]}
+              >
+                JOIN GAME
+              </Animated.Text>
+              <Animated.Text
+                style={[styles.sharedLabel, styles.sharedLabelWhite, { opacity: whiteLabelOpacity }]}
+              >
+                JOIN GAME
+              </Animated.Text>
             </Animated.View>
           </>
         )}
@@ -477,10 +508,19 @@ const styles = StyleSheet.create({
   },
   sharedLabel: {
     fontFamily: typeTokens.ui500,
+    fontSize: 26,
+    lineHeight: 38,
     letterSpacing: 0.5,
     textShadowColor: shadow.valueText.textShadowColor,
     textShadowOffset: shadow.valueText.textShadowOffset,
     textShadowRadius: shadow.valueText.textShadowRadius,
+  },
+  sharedLabelGold: {
+    color: colors.gold,
+  },
+  sharedLabelWhite: {
+    position: 'absolute',
+    color: colors.categoryText,
   },
   sharedLabelFrame: {
     position: 'absolute',
