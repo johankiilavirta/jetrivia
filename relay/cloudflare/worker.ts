@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RoomCore, starterGameInfo } from './roomCore.js';
+import { RoomCore, starterGameInfo } from '../core/roomCore.js';
 
 // Cloudflare entry point. One Durable Object per room code (500-999); a
 // room's object is created near whoever first reaches it, so it lives close

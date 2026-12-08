@@ -7,10 +7,9 @@ import type { CategoryData, GameData, GameInfo } from '../../src/data/gameLoader
 import { STARTER_GAME } from '../../src/data/starterGame.js';
 import { RoomServerTransport, type Room, type RelaySocket } from '../room.js';
 
-// Single-room relay logic for the Cloudflare Durable Object. Everything the
-// DO wrapper needs lives here behind plain interfaces so it can be unit
-// tested without the Workers runtime. The wire protocol is identical to the
-// Node relay in ../index.ts.
+// Runtime-agnostic single-room relay logic shared by the Cloudflare Durable
+// Object (../cloudflare/worker.ts) and the local Node relay (../index.ts).
+// Everything lives behind plain interfaces so it can be unit tested directly.
 
 export interface RelayConn extends RelaySocket {
   close(code?: number, reason?: string): void;
