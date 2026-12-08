@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import { colors } from '../theme/tokens';
 
@@ -54,7 +54,7 @@ export function UndoRedoSwipe({
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  const springBack = () => {
+  const springBack = useCallback(() => {
     directionRef.current = null;
     dxRef.current = 0;
     Animated.spring(dragX, {
@@ -63,7 +63,7 @@ export function UndoRedoSwipe({
       bounciness: 4,
       useNativeDriver: true,
     }).start();
-  };
+  }, [dragX]);
 
   const panResponder = useMemo(
     () =>
@@ -118,7 +118,7 @@ export function UndoRedoSwipe({
           springBack();
         },
       }),
-    [dragX],
+    [dragX, springBack],
   );
 
   // Undo icon: starts off-screen left, slides in when swiping right

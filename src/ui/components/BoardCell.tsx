@@ -46,18 +46,19 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
   // shows up on a later render must not flip a lit cell into dark flash mode
   // with no animation ever scheduled to bring it back.
   const mountFlashDelay = useRef(flashDelay).current;
+  const mountInFlashMode = useRef(mountFlashDelay != null && !dead).current;
   const inFlashMode = mountFlashDelay != null && !dead;
   // 0 = dark/off, 1 = lit normal blue
   const flashAnim = useRef(new Animated.Value(0)).current;
   const [animDone, setAnimDone] = useState(false);
 
   useEffect(() => {
-    if (!inFlashMode) return;
+    if (!mountInFlashMode || mountFlashDelay == null) return;
     const t = setTimeout(() => {
       Animated.timing(flashAnim, { toValue: 1, duration: 120, useNativeDriver: true }).start(() => setAnimDone(true));
-    }, mountFlashDelay!);
+    }, mountFlashDelay);
     return () => clearTimeout(t);
-  }, []); // mount-only — delay captured at birth
+  }, [flashAnim, mountFlashDelay, mountInFlashMode]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !onSkip || burned || empty) return;

@@ -5,6 +5,7 @@ import { isOngoingMatch, matchBelongsToPlayer, type MatchResult } from '../../se
 import { Board } from '../components/Board';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { ScoreChart } from '../components/ScoreChart';
+import { HorizontalExitChevrons } from '../components/SwipeExitChevrons';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -129,15 +130,6 @@ function canOpenMatch(match: MatchResult): boolean {
     ) && Array.isArray(match.winnerNames);
 }
 
-function Chevron({ flipped = false }: { flipped?: boolean }) {
-  return (
-    <View style={[styles.chevron, flipped && styles.chevronFlipped]}>
-      <View style={[styles.chevronStroke, styles.chevronTop]} />
-      <View style={[styles.chevronStroke, styles.chevronBottom]} />
-    </View>
-  );
-}
-
 export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, onResumeMatch }: MatchHistoryScreenProps) {
   const [selectedMatch, setSelectedMatch] = useState<MatchResult | null>(null);
   const [boardSize, setBoardSize] = useState({ width: 0, height: 0 });
@@ -246,7 +238,7 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       exitDirectionRef.current = null;
       Animated.spring(pageX, { toValue: 0, speed: 14, bounciness: 4, useNativeDriver: true }).start();
     },
-  }), [chevronVisible, onBack, pageX, width]);
+  }), [chevronVisible, onBack, pageX]);
 
   if (selectedMatch) {
     const sorted = [...selectedMatch.players].sort((a, b) => b.score - a.score);
@@ -292,7 +284,7 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
             </View>
           </View>
         </View>
-        <ExitChevrons pageX={pageX} visible={chevronVisible} />
+        <HorizontalExitChevrons pageX={pageX} commitDistance={EXIT_DISTANCE} visible={chevronVisible} />
       </View>
     );
   }
@@ -376,21 +368,8 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
           </Animated.View>
         </LinearGradient>
       </Animated.View>
-      <ExitChevrons pageX={pageX} visible={chevronVisible} />
+      <HorizontalExitChevrons pageX={pageX} commitDistance={EXIT_DISTANCE} visible={chevronVisible} />
     </View>
-  );
-}
-
-function ExitChevrons({ pageX, visible }: { pageX: Animated.Value; visible: Animated.Value }) {
-  const leftOpacity = pageX.interpolate({ inputRange: [0, 20, EXIT_DISTANCE], outputRange: [0, 0.4, 1], extrapolate: 'clamp' });
-  const rightOpacity = pageX.interpolate({ inputRange: [-EXIT_DISTANCE, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' });
-  const leftTranslate = pageX.interpolate({ inputRange: [0, EXIT_DISTANCE], outputRange: [-68, 0], extrapolate: 'clamp' });
-  const rightTranslate = pageX.interpolate({ inputRange: [-EXIT_DISTANCE, 0], outputRange: [0, 68], extrapolate: 'clamp' });
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: visible }]}>
-      <Animated.View style={[styles.exitIcon, styles.exitLeft, { opacity: leftOpacity, transform: [{ translateX: leftTranslate }] }]}><Chevron flipped /></Animated.View>
-      <Animated.View style={[styles.exitIcon, styles.exitRight, { opacity: rightOpacity, transform: [{ translateX: rightTranslate }] }]}><Chevron /></Animated.View>
-    </Animated.View>
   );
 }
 
@@ -429,9 +408,4 @@ const styles = StyleSheet.create({
   stats: { marginTop: 3, fontFamily: typeTokens.ui500, fontSize: 14, color: 'rgba(255,255,255,0.65)' },
   resumeButton: { marginTop: 28, backgroundColor: colors.gold, paddingHorizontal: 22, paddingVertical: 13 },
   resumeText: { fontFamily: typeTokens.ui700, fontSize: 16, color: colors.bg },
-  exitIcon: { position: 'absolute', top: '45%', width: 48, height: 48, borderRadius: 24, backgroundColor: colors.cellRecessed, alignItems: 'center', justifyContent: 'center' },
-  exitLeft: { left: 8 }, exitRight: { right: 8 },
-  chevron: { width: 24, height: 24 }, chevronFlipped: { transform: [{ scaleX: -1 }] },
-  chevronStroke: { position: 'absolute', left: 4, width: 14, height: 3.5, borderRadius: 2, backgroundColor: '#FFFFFF' },
-  chevronTop: { top: 5.25, transform: [{ rotate: '-45deg' }] }, chevronBottom: { top: 15.25, transform: [{ rotate: '45deg' }] },
 });
