@@ -1,6 +1,6 @@
 export const CONNECTION_TIMEOUT_MS = 7000;
 
-export const LOCAL_CONNECTION_TIMEOUT_MS = 3000;
+export const REJOIN_RESPONSE_TIMEOUT_MS = 3000;
 export const RECONNECT_RETRY_MS = 3000;
 
 /** How long a guest that lost its host keeps trying to rejoin before re-hosting
@@ -20,7 +20,7 @@ export const RETURNING_GUEST_PROMOTE_MS = 8000;
 
 export interface SessionTimings {
   connectionTimeoutMs: number;
-  localConnectionTimeoutMs: number;
+  rejoinResponseTimeoutMs: number;
   reconnectRetryMs: number;
   localFailoverPromoteMs: number;
   demotionPromoteGraceMs: number;
@@ -29,7 +29,7 @@ export interface SessionTimings {
 
 export const DEFAULT_SESSION_TIMINGS: SessionTimings = {
   connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
-  localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
+  rejoinResponseTimeoutMs: REJOIN_RESPONSE_TIMEOUT_MS,
   reconnectRetryMs: RECONNECT_RETRY_MS,
   localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
   demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,
