@@ -23,6 +23,7 @@ import type { CellRect } from '../components/BoardCell';
 import { sanitizeText } from '../../engine/sanitizeText';
 import { ActivationLights, LIGHTS_REST_BOTTOM, LIGHTS_WIDTH_PCT } from '../components/ActivationLights';
 import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
+import { ClueJudgeBackdrop, useClueJudgeGesture } from '../components/clue/ClueJudgeBackdrop';
 import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
@@ -39,18 +40,10 @@ import {
 import { useClueTextFit } from './useClueTextFit';
 import { splitPresenterClueText } from './cluePresenter';
 
-/** Horizontal drag (px) past which a release commits the judgement. */
-const SWIPE_THRESHOLD = 110;
-/** Horizontal velocity (px/ms) that commits even below SWIPE_THRESHOLD. */
-const SWIPE_VELOCITY = 0.5;
-
 /** Downward drag (px) on the keyboard past which a release locks the answer. */
 const LOCK_THRESHOLD = 80;
 /** Downward velocity (px/ms) that commits even below LOCK_THRESHOLD. */
 const LOCK_VELOCITY = 0.5;
-
-/** How long the CORRECT/WRONG verdict color holds before committing. */
-const VERDICT_HOLD_MS = 500;
 
 /** Minimum sheet height as a fraction of the screen; the keys stretch to
  *  fill it, and on short screens the content's own minimum wins instead. */
@@ -178,7 +171,6 @@ export function ClueScreen({
   // decks without closing the sheet or losing the chosen deck across lock/unlock.
   const [activeKeyboardType, setActiveKeyboardType] = useState<'text' | 'number'>(keyboardType);
   const { width, height } = useWindowDimensions();
-  const pan = useRef(new Animated.Value(0)).current;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const clueTextRef = useRef<ComponentRef<typeof Text>>(null);
   const skipDrag = useRef(new Animated.Value(0)).current;
@@ -450,49 +442,11 @@ export function ClueScreen({
     extrapolate: 'clamp',
   });
 
-  // Swiping judges the answer on the stand, only once the reveal is up.
-  const judgeActive = !!onJudge && !!canJudge;
-
-  const commitJudge = useCallback((correct: boolean) => {
-    if (!onJudge) return;
-    const snapBack = () =>
-      Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
-    Animated.sequence([
-      Animated.timing(pan, {
-        toValue: correct ? width : -width,
-        duration: 160,
-        useNativeDriver: false,
-      }),
-      Animated.delay(VERDICT_HOLD_MS),
-    ]).start(() => {
-      onJudge(correct);
-      if (!correct) snapBack();
-    });
-  }, [onJudge, pan, width]);
-
-  const panResponder = useMemo(() => {
-    if (!judgeActive || !onJudge) return null;
-    const snapBack = () =>
-      Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
-
-    return PanResponder.create({
-      // Claim the gesture only for clearly horizontal drags, so plain taps
-      // still reach the Pressable underneath.
-      onMoveShouldSetPanResponder: (_e, g) =>
-        Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-      onPanResponderMove: Animated.event([null, { dx: pan }], {
-        useNativeDriver: false,
-      }),
-      onPanResponderRelease: (_e, g) => {
-        if (Math.abs(g.dx) > SWIPE_THRESHOLD || (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY)) {
-          commitJudge(g.dx > 0);
-        } else {
-          snapBack();
-        }
-      },
-      onPanResponderTerminate: snapBack,
-    });
-  }, [judgeActive, onJudge, pan, commitJudge]);
+  const judge = useClueJudgeGesture({
+    enabled: !!canJudge,
+    onJudge,
+    screenWidth: width,
+  });
 
   // One screen-level responder owns every vertical gesture. This ordering is
   // the important invariant: a visible keyboard always owns a downward drag;
@@ -717,34 +671,13 @@ export function ClueScreen({
     extrapolate: 'clamp',
   });
 
-  const correctOpacity = pan.interpolate({
-    inputRange: [0, SWIPE_THRESHOLD],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  const incorrectOpacity = pan.interpolate({
-    inputRange: [-SWIPE_THRESHOLD, 0],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-
   return (
     <View ref={rootRef} collapsable={false} style={styles.root} {...screenPanResponder.panHandlers}>
       {/* Verdict backgrounds revealed as the card slides away */}
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.bgCorrect, { opacity: correctOpacity }]}
-      >
-        <Text style={styles.verdictText} allowFontScaling={false}>
-          CORRECT
-        </Text>
-      </Animated.View>
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.bgIncorrect, { opacity: incorrectOpacity }]}
-      >
-        <Text style={styles.verdictText} allowFontScaling={false}>
-          WRONG
-        </Text>
-      </Animated.View>
+      <ClueJudgeBackdrop
+        correctOpacity={judge.correctOpacity}
+        incorrectOpacity={judge.incorrectOpacity}
+      />
 
       {/* Full-screen tap catcher for everywhere the card doesn't cover
           (margins, the band below the card): buzzing and summoning the
@@ -754,7 +687,7 @@ export function ClueScreen({
       <Animated.View
         style={[
           styles.cardWrap,
-          { transform: [{ translateX: pan }] }
+          { transform: [{ translateX: judge.pan }] },
         ]}
         onLayout={event => {
           const { x, y, width: cardWidth, height: cardHeight } = event.nativeEvent.layout;
@@ -765,7 +698,7 @@ export function ClueScreen({
             height: cardHeight,
           });
         }}
-        {...(panResponder ? panResponder.panHandlers : {})}
+        {...(judge.panHandlers ?? {})}
       >
         {/* Tapping anywhere on the card is the buzzer (only live while the
             window is open and this player hasn't buzzed yet). If the
@@ -984,25 +917,6 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: 'transparent',
-  },
-  bgCorrect: {
-    backgroundColor: colors.judgeCorrect,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bgIncorrect: {
-    backgroundColor: colors.judgeIncorrect,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  verdictText: {
-    fontFamily: typeTokens.board,
-    fontSize: 54,
-    color: '#FFFFFF',
-    transform: [{ scaleX: 0.85 }],
-    textShadowColor: shadow.valueText.textShadowColor,
-    textShadowOffset: shadow.valueText.textShadowOffset,
-    textShadowRadius: shadow.valueText.textShadowRadius,
   },
   cardWrap: {
     flex: 1,
