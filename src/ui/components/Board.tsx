@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { fit as computeFit } from './AutoFitText';
@@ -255,10 +255,13 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
     };
   }
   const reportedSignatureRef = useRef<string | null>(null);
-  const ready =
-    finalLayoutSignature != null &&
+  // React Native Web commits the fitted text to the DOM but never emits
+  // onTextLayout. The effect below runs after that commit. Native renderers
+  // report when each cell finishes its separate text layout pass.
+  const nativeTextReady =
     finalLayoutsRef.current.categories.size === colCount &&
     finalLayoutsRef.current.values.size === colCount * ROW_COUNT;
+  const ready = finalLayoutSignature != null && (Platform.OS === 'web' || nativeTextReady);
 
   useEffect(() => {
     if (!ready || !finalLayoutSignature || reportedSignatureRef.current === finalLayoutSignature) return;
