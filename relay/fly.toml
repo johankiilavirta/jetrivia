@@ -1,5 +1,5 @@
 # Fly.io config for the relay server.
-# Deploy from the repo root: fly deploy -c relay/fly.toml
+# Deploy from the repo root: fly deploy . -c relay/fly.toml
 #
 # The relay holds rooms and game state in memory, so run exactly one
 # machine. auto_stop lets Fly park the machine when nobody is connected
@@ -19,6 +19,13 @@ primary_region = "arn"
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
 
 [[vm]]
   size = "shared-cpu-1x"

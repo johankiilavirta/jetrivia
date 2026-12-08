@@ -1,8 +1,15 @@
 node_modules
 dist
 ios
+docs
+assets
+modules
+scripts
 .git
 .expo
+.github
+.netlify
 data/seasons
 private-question-files
-scripts/raw
+relay/__tests__
+src/engine/__tests__
