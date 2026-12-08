@@ -3,6 +3,9 @@
   "name": "jetrivia-relay",
   "main": "worker.ts",
   "compatibility_date": "2025-09-01",
+  // Cloudflare creates the DNS record and certificate for this hostname.
+  "workers_dev": true,
+  "routes": [{ "pattern": "jetrivia.johankiilavirta.com", "custom_domain": true }],
   // The Expo web export (npm run web:build). Hashed bundles are served
   // straight from the asset store; only page loads and relay traffic invoke
   // the Worker, which keeps usage well inside the free plan.
