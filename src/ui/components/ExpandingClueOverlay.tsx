@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 import type { CellRect } from './BoardCell';
 import { CARD_SIDE_INSET } from './clue/layout';
 
@@ -86,15 +86,10 @@ export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExp
       : []
   ), [bottomInset, oh, ow, progress, startCx, startCy, startK]);
 
-  const webWillChange = Platform.OS === 'web' && willAnimate
-    ? ({ willChange: 'transform' } as unknown as object)
-    : undefined;
-
   return (
     <Animated.View
       style={[
         styles.fill,
-        webWillChange,
         {
           transformOrigin: 'center',
           transform,
