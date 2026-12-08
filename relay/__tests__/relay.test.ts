@@ -11,8 +11,10 @@ interface TestClient {
   close: () => Promise<void>;
 }
 
-async function connectClient(port: number): Promise<TestClient> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+async function connectClient(port: number, room?: number): Promise<TestClient> {
+  const query = new URLSearchParams({ v: '1' });
+  if (room != null) query.set('room', String(room));
+  const ws = new WebSocket(`ws://127.0.0.1:${port}?${query}`);
   const messages: Record<string, unknown>[] = [];
   const waiters: Array<{
     predicate: (msg: Record<string, unknown>) => boolean;
@@ -90,7 +92,7 @@ describe('relay server', () => {
     await expect(healthRes.json()).resolves.toEqual({
       ok: true,
       service: 'je-trivia-relay',
-      rooms: 0,
+      version: 'dev',
     });
 
     const game0Res = await fetch(`http://127.0.0.1:${relay.port}/game-info/0`);
@@ -107,8 +109,7 @@ describe('relay server', () => {
     relay = await createRelayServer({ port: 0, emptyRoomGraceMs: 80, quiet: true });
 
     const host = await connectClient(relay.port);
-    const guest = await connectClient(relay.port);
-    openClients.push(host, guest);
+    openClients.push(host);
 
     host.send({ type: 'create-room', playerName: 'Alice' });
     const created = await host.waitFor(m => m.type === 'room-created');
@@ -116,6 +117,9 @@ describe('relay server', () => {
     expect(roomCode).toBeGreaterThanOrEqual(500);
     expect(roomCode).toBeLessThanOrEqual(999);
     expect(relay.roomCount()).toBe(1);
+
+    const guest = await connectClient(relay.port, roomCode);
+    openClients.push(guest);
 
     guest.send({ type: 'join-room', roomCode, playerName: 'Bob' });
     await guest.waitFor(
@@ -130,7 +134,7 @@ describe('relay server', () => {
     const kickMsg = await guest.waitFor(m => m.type === 'message');
     expect(JSON.parse(String(kickMsg.payload))).toEqual({ type: 'LOBBY_KICK' });
 
-    const guest2 = await connectClient(relay.port);
+    const guest2 = await connectClient(relay.port, roomCode);
     openClients.push(guest2);
     guest2.send({ type: 'join-room', roomCode, playerName: 'Bob' });
     await guest2.waitFor(
@@ -152,7 +156,7 @@ describe('relay server', () => {
     await Promise.all([host.close(), guest2.close()]);
     expect(relay.roomCount()).toBe(1);
 
-    const rejoining = await connectClient(relay.port);
+    const rejoining = await connectClient(relay.port, roomCode);
     openClients.push(rejoining);
     rejoining.send({ type: 'join-room', roomCode, playerName: 'Alice' });
     const resumed = await rejoining.waitFor(m => m.type === 'game-started');
@@ -166,8 +170,8 @@ describe('relay server', () => {
   it('dissolves a lobby room and notifies the guest when the host leaves', async () => {
     relay = await createRelayServer({ port: 0, quiet: true });
 
-    const host = await connectClient(relay.port);
-    const guest = await connectClient(relay.port);
+    const host = await connectClient(relay.port, 612);
+    const guest = await connectClient(relay.port, 612);
     openClients.push(host, guest);
 
     host.send({ type: 'create-room', playerName: 'Alice', roomCode: 612 });
@@ -184,23 +188,32 @@ describe('relay server', () => {
     expect(relay.roomCount()).toBe(0);
   });
 
-  it('dissolves a socket’s prior room on repeated create-room instead of leaking rooms', async () => {
+  it('keeps each socket in the room it connected to', async () => {
     relay = await createRelayServer({ port: 0, quiet: true });
 
-    const host = await connectClient(relay.port);
+    const host = await connectClient(relay.port, 701);
     openClients.push(host);
 
     host.send({ type: 'create-room', playerName: 'Alice', roomCode: 701 });
     await host.waitFor(m => m.type === 'room-created' && m.roomCode === 701);
-    expect(relay.roomCount()).toBe(1);
 
     host.send({ type: 'create-room', playerName: 'Alice', roomCode: 702 });
-    await host.waitFor(m => m.type === 'room-created' && m.roomCode === 702);
-    expect(relay.roomCount()).toBe(1);
-
-    host.send({ type: 'check-room', roomCode: 701 });
-    const check = await host.waitFor(m => m.type === 'room-check' && m.roomCode === 701);
+    await host.waitFor(m => m.type === 'room-error');
+    host.send({ type: 'check-room', roomCode: 702 });
+    const check = await host.waitFor(m => m.type === 'room-check' && m.roomCode === 702);
     expect(check.exists).toBe(false);
+    expect(relay.roomCount()).toBe(1);
+  });
+
+  it('turns away clients speaking an older protocol with an update message', async () => {
+    relay = await createRelayServer({ port: 0, quiet: true });
+
+    const ws = new WebSocket(`ws://127.0.0.1:${relay.port}?v=0`);
+    const messages: Record<string, unknown>[] = [];
+    ws.on('message', raw => messages.push(JSON.parse(String(raw)) as Record<string, unknown>));
+    const code = await new Promise<number>(resolve => ws.once('close', c => resolve(c)));
+    expect(code).toBe(1008);
+    expect(messages).toEqual([expect.objectContaining({ type: 'room-error', message: expect.stringContaining('Update the app') })]);
   });
 
   it('rejects oversized WebSocket frames without crashing the relay', async () => {

@@ -7,13 +7,17 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "typecheck": "npm run typecheck:lib && npm run typecheck:app",
+    "typecheck": "npm run typecheck:lib && npm run typecheck:app && npm run typecheck:relay",
+    "typecheck:relay": "tsc -p relay/cloudflare/tsconfig.json",
     "typecheck:lib": "tsc -p tsconfig.lib.json --noEmit",
     "typecheck:app": "tsc -p tsconfig.json --noEmit",
     "start": "expo start",
     "ios": "expo start --ios",
     "ios:device": "expo run:ios --device --no-install --configuration Release --no-bundler",
     "relay": "tsx relay/index.ts",
+    "relay:cf": "npm run web:build && wrangler dev -c relay/cloudflare/wrangler.jsonc",
+    "web:build": "EXPO_PUBLIC_ENABLE_ONLINE=1 expo export -p web",
+    "deploy": "npm run web:build && wrangler deploy -c relay/cloudflare/wrangler.jsonc --var GIT_SHA:$(git rev-parse --short HEAD)",
     "solo": "tsx scripts/dev-solo.ts",
     "ui": "tsx scripts/ui-lab.ts",
     "ui:long-clue": "npm run ui -- --screen=long-clue",
@@ -51,6 +55,7 @@
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
     "@eslint/js": "^10.0.1",
     "@expo/ngrok": "^4.1.3",
     "@types/node": "^25.9.1",
@@ -62,6 +67,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.7",
+    "wrangler": "^4.171.1",
     "ws": "^8.18.1"
   }
 }

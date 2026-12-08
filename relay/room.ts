@@ -1,11 +1,18 @@
-import { WebSocket } from 'ws';
 import type { GameServer } from '../src/engine/server.js';
 import type { Transport } from '../src/engine/transport.js';
+
+/** The slice of a WebSocket the room logic needs: satisfied by both `ws` and the Workers runtime. */
+export interface RelaySocket {
+  readonly readyState: number;
+  send(data: string): void;
+}
+
+const SOCKET_OPEN = 1;
 
 export interface RoomPlayer {
   peerId: string;
   name: string;
-  ws: WebSocket;
+  ws: RelaySocket;
 }
 
 export interface Room {
@@ -16,7 +23,7 @@ export interface Room {
   serverTransport?: RoomServerTransport;
   gameServer?: GameServer;
   gameData?: object | null;
-  emptyTimer?: NodeJS.Timeout | null;
+  emptyTimer?: ReturnType<typeof setTimeout> | null;
 }
 
 export class RoomServerTransport implements Transport {
@@ -44,7 +51,7 @@ export class RoomServerTransport implements Transport {
 
   send(peerId: string, message: string): void {
     const player = this.room.players.find(p => p.peerId === peerId);
-    if (player && player.ws.readyState === WebSocket.OPEN) {
+    if (player && player.ws.readyState === SOCKET_OPEN) {
       player.ws.send(JSON.stringify({ type: 'message', from: 'server', payload: message }));
     }
   }

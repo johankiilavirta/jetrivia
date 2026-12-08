@@ -8,7 +8,6 @@ export default tseslint.config(
       'node_modules/**',
       'dist/**',
       '.expo/**',
-      '.netlify/**',
       'ios/**',
       'private-question-files/**',
       'scripts/raw/**',

@@ -10,7 +10,7 @@ import {
   SafeAreaProvider,
   SafeAreaView,
 } from 'react-native-safe-area-context';
-import { relayUrls } from './session/relayUrl';
+import { relaySocketUrl } from './session/relayUrl';
 import { connectionModeForRoomCode } from './session/roomCodes';
 import type { SessionMode } from './session/sessionProvider';
 import { hostableConnectionModes, isConnectionModeAvailable } from './ui/connectionModes';
@@ -92,7 +92,7 @@ export default function App() {
   if (!controllerRef.current) {
     controllerRef.current = new SessionController({
       createProvider: createSessionProvider,
-      buildRelayWsUrl: (host, port) => relayUrls(host, port).ws,
+      buildRelayWsUrl: relaySocketUrl,
       connectionTimeoutMessage,
       persistence: {
         enabled: PERSISTENCE_ENABLED,

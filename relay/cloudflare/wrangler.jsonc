@@ -1,0 +1,29 @@
+{
+  // Online relay and web client. Deploy with `npm run deploy` (builds the web client first).
+  "name": "jetrivia-relay",
+  "main": "worker.ts",
+  "compatibility_date": "2025-09-01",
+  // Cloudflare creates the DNS record and certificate for this hostname.
+  "workers_dev": true,
+  "routes": [{ "pattern": "jetrivia.johankiilavirta.com", "custom_domain": true }],
+  // The Expo web export (npm run web:build). Hashed bundles are served
+  // straight from the asset store; only page loads and relay traffic invoke
+  // the Worker, which keeps usage well inside the free plan.
+  "assets": {
+    "directory": "../../dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/*", "!/_expo/*", "!/assets/*"]
+  },
+  // Per client IP and Cloudflare location, approximate by design.
+  "ratelimits": [
+    { "name": "CONNECT_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // A deploy restarts every room object, dropping games in progress; the app
+  // offers RESUME GAME from its on-device snapshot.
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }]
+  },
+  // SQLite-backed classes are the only kind the free plan allows.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }]
+}

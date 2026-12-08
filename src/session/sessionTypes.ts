@@ -34,7 +34,7 @@ export type SessionScreen =
 
 export interface SessionControllerDeps {
   createProvider: (mode: SessionMode, role: 'host' | 'guest', relayUrl: string) => SessionProvider;
-  buildRelayWsUrl: (host: string, port: string) => string;
+  buildRelayWsUrl: (host: string, port: string, roomCode?: number) => string;
   connectionTimeoutMessage: (mode: SessionMode) => string;
   persistence: SessionPersistenceStore;
   timings?: Partial<SessionTimings>;

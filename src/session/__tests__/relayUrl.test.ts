@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { relayUrls } from '../relayUrl';
+import { relaySocketUrl, relayUrls } from '../relayUrl';
 import { DEFAULT_RELAY_HOST } from '../relayDefaults';
 
 afterEach(() => {
@@ -9,8 +9,8 @@ afterEach(() => {
 describe('relayUrls', () => {
   it('uses the hosted relay as the installed-app default', () => {
     expect(relayUrls(DEFAULT_RELAY_HOST, '8787')).toEqual({
-      ws: 'wss://je-trivia-relay-johan.fly.dev',
-      http: 'https://je-trivia-relay-johan.fly.dev',
+      ws: 'wss://jetrivia.johankiilavirta.com',
+      http: 'https://jetrivia.johankiilavirta.com',
     });
   });
 
@@ -62,5 +62,10 @@ describe('relayUrls', () => {
   it('trims whitespace and trailing slashes', () => {
     expect(relayUrls(' wss://relay.fly.dev/ ', '8787').ws).toBe('wss://relay.fly.dev');
     expect(relayUrls(' localhost ', ' 8787 ').ws).toBe('ws://localhost:8787');
+  });
+
+  it('connects sockets with the protocol version, plus the room when known', () => {
+    expect(relaySocketUrl('wss://relay.example.com', '')).toBe('wss://relay.example.com?v=1');
+    expect(relaySocketUrl('localhost', '8787', 623)).toBe('ws://localhost:8787?v=1&room=623');
   });
 });
