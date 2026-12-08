@@ -18,7 +18,7 @@ Play Jeopardy-inspired trivia with a friend on two iPhones, from the first buzz 
 
 ## How to play
 
-JE Trivia is in review for release on the App Store.
+JE Trivia is in review for release on the App Store. You can also play in your browser at [jetrivia.johankiilavirta.com](https://jetrivia.johankiilavirta.com).
 
 ```sh
 npm install

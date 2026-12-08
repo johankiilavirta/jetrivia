@@ -21,8 +21,6 @@
     "solo": "tsx scripts/dev-solo.ts",
     "ui": "tsx scripts/ui-lab.ts",
     "ui:long-clue": "npm run ui -- --screen=long-clue",
-    "convert-data": "tsx scripts/convert-question-data.ts",
-    "export-questions": "tsx scripts/export-question-file.ts",
     "ios:fast": "tsx scripts/test-ios.ts",
     "mac": "bash scripts/build-mac.sh"
   },
@@ -30,7 +28,7 @@
   "author": "Johan Kiilavirta",
   "repository": {
     "type": "git",
-    "url": "https://github.com/johankiilavirta/jeopardy.git"
+    "url": "https://github.com/johankiilavirta/jetrivia.git"
   },
   "private": true,
   "dependencies": {

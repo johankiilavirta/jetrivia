@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.description      = package['description']
   s.license          = package['license']
   s.author           = 'JE Trivia'
-  s.homepage         = 'https://github.com/johankiilavirta/je-trivia'
+  s.homepage         = 'https://github.com/johankiilavirta/jetrivia'
   s.platforms        = { :ios => '16.4' }
   s.source           = { :path => '.' }
   s.static_framework = true
