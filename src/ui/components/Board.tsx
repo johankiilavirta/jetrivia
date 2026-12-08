@@ -289,7 +289,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         $1000
       </Text>
 
-      {/* Web fits categories via Canvas 2D; skip native word probes to avoid unused ResizeObservers. */}
       {!isWeb && (
         <>
           {Array.from(new Set(categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean)))).map(word => (
