@@ -890,4 +890,115 @@ describe('SessionController', () => {
     p.emitControl({ type: 'host-liveness', state: 'missed', roomId: 'room-1', epoch: 2, leaderId: 'leader-a' });
     expect(controller.getState().peerConnectionStatus).toBe('remote-disconnected');
   });
+
+  describe('connection edge cases', () => {
+    const localGuest: SavedSession = {
+      mode: 'bluetooth',
+      roomCode: 247,
+      playerName: 'Bob',
+      relayHost: 'localhost',
+      relayPort: '8787',
+      roomId: 'room-1',
+      epoch: 3,
+      leaderId: 'leader-b',
+      isHost: false,
+      matchInstanceId: 'match-1',
+      matchStartedAt: 1000,
+      savedAt: 2000,
+    };
+    const lobbyPlayers = [
+      { peerId: 'p1', name: 'Alice', isHost: true },
+      { peerId: 'p2', name: 'Bob', isHost: false },
+    ];
+
+    it('rejoins a lobby as a guest and stops retrying', async () => {
+      const { controller } = makeController();
+      controller.reconnect(localGuest, { promoteDelayMs: 60000 });
+      await flushMicrotasks();
+
+      providers[0]!.emitControl({ type: 'lobby-update', players: lobbyPlayers, roomId: 'room-1', epoch: 3, leaderId: 'leader-b' });
+      expect(controller.getState().screen).toEqual({ type: 'lobby', roomCode: 247, isHost: false });
+
+      vi.advanceTimersByTime(60000);
+      await flushMicrotasks();
+      expect(providers).toHaveLength(1);
+      expect(providers[0]!.stopped).toBe(false);
+    });
+
+    it('times out a local rejoin attempt after the local timeout, then retries', async () => {
+      const { controller } = makeController();
+      controller.reconnect(localGuest, { promoteDelayMs: 60000 });
+      await flushMicrotasks();
+
+      vi.advanceTimersByTime(3000);
+      expect(providers[0]!.stopped).toBe(true);
+      vi.advanceTimersByTime(3000);
+      await flushMicrotasks();
+      expect(providers).toHaveLength(2);
+    });
+
+    it('retries once when a failing rejoin transport reports several failures', async () => {
+      const { controller } = makeController();
+      controller.reconnect(localGuest, { promoteDelayMs: 60000 });
+      await flushMicrotasks();
+
+      providers[0]!.emitError('Connection lost');
+      providers[0]!.emitPeerDisconnected();
+      vi.advanceTimersByTime(3000);
+      await flushMicrotasks();
+      expect(providers).toHaveLength(2);
+    });
+
+    it('returns a promoted host to the menu when re-hosting fails before its game is back', async () => {
+      const snapshot: SavedSnapshot = {
+        state: createInitialState(['Alice', 'Bob']),
+        board: null,
+        mode: 'bluetooth',
+        matchInstanceId: 'match-1',
+        matchStartedAt: 1000,
+        savedAt: 2000,
+      };
+      const { controller } = makeController(createMemoryPersistence(snapshot));
+      controller.setScreen({ type: 'game', serverPeerId: 'server', roomCode: 247 });
+      controller.reconnect(localGuest, { keepGameMounted: true });
+      expect(controller.getState().localRecovery).toBe('promoting');
+      await flushMicrotasks();
+      await flushMicrotasks();
+
+      const host = providers[providers.length - 1]!;
+      expect(host.role).toBe('host');
+      host.emitControl({ type: 'room-error', message: 'Could not advertise' });
+      expect(controller.getState().screen).toEqual({ type: 'menu' });
+      expect(controller.getState().lobbyError).toBe('Could not advertise');
+      expect(host.stopped).toBe(true);
+    });
+
+    it('sends a lobby guest away when the room reports an error', async () => {
+      const { controller } = makeController();
+      controller.connect({ join: 247 }, { mode: 'bluetooth', playerName: 'Bob', relayHost: 'localhost', relayPort: '8787' });
+      await flushMicrotasks();
+      providers[0]!.emitControl({ type: 'lobby-update', players: lobbyPlayers });
+      controller.enterJoinedLobby(247);
+
+      providers[0]!.emitControl({ type: 'room-error', message: 'Host closed the room' });
+      expect(events).toContainEqual({ type: 'leave-requested' });
+      expect(controller.getState().joinError).toBeNull();
+    });
+
+    it('starts rejoining when the transport errors mid-game', async () => {
+      const { controller } = makeController();
+      controller.connect({ join: 623 }, { mode: 'online', playerName: 'Bob', relayHost: 'localhost', relayPort: '8787' });
+      await flushMicrotasks();
+      const guest = providers[0]!;
+      guest.emitControl({ type: 'lobby-update', players: lobbyPlayers, roomId: 'room-o', epoch: 1, leaderId: 'leader-o' });
+      guest.emitControl({ type: 'game-started', serverPeerId: 'server', board: null, roomId: 'room-o', epoch: 1, leaderId: 'leader-o' });
+      guest.emitStateUpdate(createInitialState(['Alice', 'Bob']), 'bob');
+      expect(controller.getState().screen.type).toBe('game');
+
+      guest.emitError('Connection to relay lost');
+      expect(controller.getState().screen).toEqual({ type: 'reconnecting', roomCode: 623 });
+      expect(providers).toHaveLength(2);
+      expect(events.some(e => e.type === 'connect-failed')).toBe(false);
+    });
+  });
 });
