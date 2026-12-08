@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
   Easing,
@@ -17,9 +17,6 @@ import type { LobbyCategoryPreview } from './useLobbyGameInfo';
 
 const EMPTY_BURNED: number[] = [];
 const GRADIENT_LOCATIONS: [number, number] = [0.10, 0.47];
-const BLANK_DEMO_BOARD: BoardDefinition = {
-  categories: demoBoard.categories.map(c => ({ ...c, name: '' })),
-};
 
 export interface LobbyBoardBackdropProps {
   lobbyBoard: BoardDefinition;
@@ -94,20 +91,25 @@ export function LobbyBoardBackdrop({
   const colGap = grid.lineWidth;
   const colW = (width - (colCount - 1) * colGap) / colCount;
 
+  const backdropBoard = useMemo<BoardDefinition>(
+    () => realBoard ?? {
+      categories: demoBoard.categories
+        .slice(0, Math.max(1, colCount))
+        .map(c => ({ ...c, name: '' })),
+    },
+    [colCount, realBoard],
+  );
+
   return (
     <>
       <View style={styles.boardBackdrop} pointerEvents="none">
         <Board
-          board={BLANK_DEMO_BOARD}
+          board={backdropBoard}
           burnedClueIds={EMPTY_BURNED}
           locked={true}
+          categoryOpacity={categoriesVisible}
           onReady={handleBackdropBoardReady}
         />
-        {realBoard && (
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: categoriesVisible }]}>
-            <Board board={realBoard} burnedClueIds={EMPTY_BURNED} locked={true} />
-          </Animated.View>
-        )}
         <Animated.View
           pointerEvents="none"
           style={[styles.boardTypesetCover, { opacity: backdropCoverOpacity }]}

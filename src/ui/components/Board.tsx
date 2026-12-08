@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
 import { fit as computeFit, MIN_GAIN_TO_CHANGE_LINE_COUNT } from './AutoFitText';
@@ -17,6 +17,7 @@ interface BoardProps {
   boardAnimKey?: number | undefined;
   onReady?: (() => void) | undefined;
   categoryMaxFontSize?: number | undefined;
+  categoryOpacity?: Animated.Value | undefined;
 }
 
 const ROW_COUNT = 5;
@@ -77,7 +78,7 @@ function shuffle(n: number): number[] {
   return a;
 }
 
-function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onSkipClue, boardAnimKey = 0, onReady, categoryMaxFontSize = 44 }: BoardProps) {
+function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onSkipClue, boardAnimKey = 0, onReady, categoryMaxFontSize = 44, categoryOpacity }: BoardProps) {
   // Lobby metadata can arrive directly from the relay rather than through
   // gameLoader, so normalize it here as well. Fitting and rendering must use
   // the same display string or escaped quotes/backslashes can cause ellipses.
@@ -327,6 +328,7 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
             index={i}
             name={category.name}
             flashDelay={cellDelays ? catFlashDelay : undefined}
+            textOpacityOverride={categoryOpacity}
             precomputedFit={finalCategoryFits?.[i] ?? undefined}
             maxFontSize={categoryMaxFontSize}
             onFinalTextLayout={isWeb ? undefined : markFinalCategoryLayout}
@@ -377,6 +379,7 @@ export const Board = memo(BoardImpl, (a, b) =>
   a.boardAnimKey === b.boardAnimKey &&
   a.onReady === b.onReady &&
   a.categoryMaxFontSize === b.categoryMaxFontSize &&
+  a.categoryOpacity === b.categoryOpacity &&
   a.burnedClueIds.length === b.burnedClueIds.length &&
   a.burnedClueIds.every((id, i) => id === b.burnedClueIds[i]),
 );

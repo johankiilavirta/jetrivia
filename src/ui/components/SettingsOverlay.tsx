@@ -51,7 +51,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const { height } = useWindowDimensions();
     // Captured at mount so a later height change does not replay the open animation.
     const mountHeight = useRef(height).current;
-    const gradientH = useRef(new Animated.Value(0)).current;
+    const backdropY = useRef(new Animated.Value(mountHeight)).current;
     const contentOpacity = useRef(new Animated.Value(0)).current;
     const dragX = useRef(new Animated.Value(0)).current;
     const dragY = useRef(new Animated.Value(0)).current;
@@ -67,11 +67,11 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
 
     useEffect(() => {
       const frame = requestAnimationFrame(() => {
-        Animated.timing(gradientH, {
-          toValue: mountHeight,
+        Animated.timing(backdropY, {
+          toValue: 0,
           duration: 380,
           easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
+          useNativeDriver: true,
         }).start(({ finished }) => {
           if (!finished) return;
           Animated.timing(contentOpacity, {
@@ -83,7 +83,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         });
       });
       return () => cancelAnimationFrame(frame);
-    }, [contentOpacity, gradientH, mountHeight]);
+    }, [backdropY, contentOpacity]);
 
     const close = useCallback(() => {
       if (closingRef.current) return;
@@ -96,17 +96,17 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (!finished) return;
-        Animated.timing(gradientH, {
-          toValue: 0,
+        Animated.timing(backdropY, {
+          toValue: mountHeight,
           duration: 300,
           easing: Easing.inOut(Easing.ease),
-          useNativeDriver: false,
+          useNativeDriver: true,
         }).start(({ finished: done }) => {
           if (done) onClosedRef.current();
           else closingRef.current = false;
         });
       });
-    }, [contentOpacity, gradientH]);
+    }, [backdropY, contentOpacity, mountHeight]);
 
     useWebNavigationKeys(editing ? null : {
       left: close,
@@ -175,8 +175,11 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     }), [dragX, dragY]);
 
     return (
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <Animated.View pointerEvents="none" style={[styles.gradientWrap, { height: gradientH }]}>
+      <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="box-none">
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.gradientWrap, { transform: [{ translateY: backdropY }] }]}
+        >
           <LinearGradient
             colors={[colors.backgroundTransparent, colors.background]}
             style={styles.gradientEdge}
@@ -218,8 +221,12 @@ function Chevron({ style }: { style?: object }) {
 }
 
 const styles = StyleSheet.create({
+  root: {
+    overflow: 'hidden',
+  },
   gradientWrap: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
     bottom: 0,
