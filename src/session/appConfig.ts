@@ -1,7 +1,7 @@
 /**
  * Build-time and runtime configuration for the app shell: EXPO_PUBLIC_* /
- * expo-config `extra` flags, connection timing, and session-provider
- * construction.
+ * expo-config `extra` flags and session-provider construction. Connection
+ * timing lives in timings.ts.
  */
 
 import Constants from 'expo-constants';
@@ -10,15 +10,6 @@ import { NearbySessionProvider } from './nearbySessionProvider';
 import { OnlineSessionProvider } from './onlineSessionProvider';
 import { DEFAULT_RELAY_HOST } from './relayDefaults';
 import type { SessionMode, SessionProvider } from './sessionProvider';
-
-export {
-  CONNECTION_TIMEOUT_MS,
-  DEMOTION_PROMOTE_GRACE_MS,
-  LOCAL_CONNECTION_TIMEOUT_MS,
-  LOCAL_FAILOVER_PROMOTE_MS,
-  RECONNECT_RETRY_MS,
-  RETURNING_GUEST_PROMOTE_MS,
-} from './timings';
 
 export const MAX_PLAYER_NAME_LENGTH = 15;
 

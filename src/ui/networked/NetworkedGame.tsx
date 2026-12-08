@@ -212,8 +212,7 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
   // the memoized Board subtree skips entirely.
   const burnedKey = gameState ? gameState.burnedClueIds.join(',') : '';
   const burnedClueIds = useMemo(
-    () => gameState?.burnedClueIds ?? [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => (burnedKey ? burnedKey.split(',').map(Number) : []),
     [burnedKey],
   );
 

@@ -12,6 +12,7 @@ import type { ActiveClue } from '../../engine/types';
 import { connectionModeForRoomCode } from '../../session/roomCodes';
 import { ROOM_NAMES } from '../connectionModes';
 import type { CellRect } from '../components/BoardCell';
+import { HorizontalExitChevrons } from '../components/SwipeExitChevrons';
 import { ClueScreen } from './ClueScreen';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 
@@ -283,26 +284,8 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       outputRange: [source.height, textTarget.height],
     }),
   };
-  const exitIconOpacity = pageX.interpolate({
-    inputRange: [-EXIT_COMMIT_DISTANCE, -20, 0],
-    outputRange: [1, 0.4, 0],
-    extrapolate: 'clamp',
-  });
-  const exitIconTranslateX = pageX.interpolate({
-    inputRange: [-EXIT_COMMIT_DISTANCE, 0],
-    outputRange: [0, 68],
-    extrapolate: 'clamp',
-  });
-  const oppositeExitIconOpacity = pageX.interpolate({
-    inputRange: [0, 20, EXIT_COMMIT_DISTANCE],
-    outputRange: [0, 0.4, 1],
-    extrapolate: 'clamp',
-  });
-  const oppositeExitIconTranslateX = pageX.interpolate({
-    inputRange: [0, EXIT_COMMIT_DISTANCE],
-    outputRange: [-68, 0],
-    extrapolate: 'clamp',
-  });
+  const onBackRef = useRef(props.onBack);
+  onBackRef.current = props.onBack;
 
   const returnToMenu = useCallback((direction: -1 | 1) => {
     // Hide chevrons immediately so they don't stay lit through the slide-out.
@@ -315,10 +298,10 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
     }).start(({ finished }) => {
       if (finished) {
         chevronVisible.setValue(1);
-        props.onBack();
+        onBackRef.current();
       }
     });
-  }, [chevronVisible, pageX, props, width]);
+  }, [chevronVisible, pageX, width]);
 
   const exitResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
@@ -440,41 +423,11 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
         <>
           {/* Wrapper zeroed immediately on commit so chevrons vanish before the
               slide-out animation runs (avoids clamped-opacity flash). */}
-          <Animated.View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { opacity: chevronVisible }]}
-          >
-            <Animated.View
-              style={[
-                styles.exitIcon,
-                styles.exitIconRight,
-                {
-                  opacity: exitIconOpacity,
-                  transform: [{ translateX: exitIconTranslateX }],
-                },
-              ]}
-            >
-              <View style={styles.chevron}>
-                <View style={[styles.chevronStroke, styles.chevronTop]} />
-                <View style={[styles.chevronStroke, styles.chevronBottom]} />
-              </View>
-            </Animated.View>
-            <Animated.View
-              style={[
-                styles.exitIcon,
-                styles.exitIconLeft,
-                {
-                  opacity: oppositeExitIconOpacity,
-                  transform: [{ translateX: oppositeExitIconTranslateX }],
-                },
-              ]}
-            >
-              <View style={[styles.chevron, styles.chevronFlipped]}>
-                <View style={[styles.chevronStroke, styles.chevronTop]} />
-                <View style={[styles.chevronStroke, styles.chevronBottom]} />
-              </View>
-            </Animated.View>
-          </Animated.View>
+          <HorizontalExitChevrons
+            pageX={pageX}
+            commitDistance={EXIT_COMMIT_DISTANCE}
+            visible={chevronVisible}
+          />
         </>
       )}
     </View>
@@ -515,44 +468,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
-  },
-  exitIcon: {
-    position: 'absolute',
-    top: '45%',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.cellRecessed,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exitIconRight: {
-    right: 8,
-  },
-  exitIconLeft: {
-    left: 8,
-  },
-  chevron: {
-    width: 24,
-    height: 24,
-  },
-  chevronFlipped: {
-    transform: [{ scaleX: -1 }],
-  },
-  chevronStroke: {
-    position: 'absolute',
-    left: 4,
-    width: 14,
-    height: 3.5,
-    borderRadius: 2,
-    backgroundColor: '#FFFFFF',
-  },
-  chevronTop: {
-    top: 5.25,
-    transform: [{ rotate: '-45deg' }],
-  },
-  chevronBottom: {
-    top: 15.25,
-    transform: [{ rotate: '45deg' }],
   },
 });
