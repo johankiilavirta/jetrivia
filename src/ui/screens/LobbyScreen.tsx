@@ -1,24 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Easing,
   PanResponder,
-  Pressable,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import type { GameData } from '../../data/gameLoader';
 import type { SessionMode } from '../../session/sessionProvider';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
-import { colors, grid, type as typeTokens } from '../theme/tokens';
-import { Board } from '../components/Board';
-import { demoBoard } from '../fixtures/board';
+import { colors, type as typeTokens } from '../theme/tokens';
+import { LobbyBoardBackdrop } from '../components/lobby/LobbyBoardBackdrop';
 import { LobbySettingsPanel, type LobbySettingsPanelHandle } from '../components/lobby/LobbySettingsPanel';
 import { LobbySlotBug, type LobbyPlayer } from '../components/lobby/LobbySlotBug';
 import { useLobbyGameInfo } from '../components/lobby/useLobbyGameInfo';
+import { useLobbyReveal } from '../components/lobby/useLobbyReveal';
 
 export type { LobbyPlayer };
 
@@ -55,16 +51,16 @@ const EXIT_COMMIT_DISTANCE = 100;
 const EXIT_COMMIT_VELOCITY = 0.5;
 const START_COMMIT_DISTANCE = 90;
 const START_COMMIT_VELOCITY = 0.5;
-const EMPTY_BURNED: number[] = [];
 
 // ─── Main lobby screen ─────────────────────────────────────────────────────
 
 export function LobbyScreen(props: LobbyScreenProps) {
-  const { width, height } = useWindowDimensions();
+  const { onStart, onLeave } = props;
   const prefs = useAppPreferences();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
   const [showAdvanced, setShowAdvanced] = useState(false);
   const settingsPanelRef = useRef<LobbySettingsPanelHandle | null>(null);
+
   const {
     fallbackGameId,
     getCachedGameInfo,
@@ -85,191 +81,29 @@ export function LobbyScreen(props: LobbyScreenProps) {
     relayPort: prefs.relayPort,
     visibleCategories: prefs.visibleCategories,
   });
-  // The backdrop board needs one native layout pass to determine its exact
-  // value font size. Keep that pass covered so its first visible frame is
-  // already fully typeset rather than a blank/fallback intermediate.
-  const backdropCoverOpacity = useRef(new Animated.Value(1)).current;
-  const backdropBoardRevealStartedRef = useRef(false);
-  const handleBackdropBoardReady = useCallback(() => {
-    if (backdropBoardRevealStartedRef.current) return;
-    backdropBoardRevealStartedRef.current = true;
-    requestAnimationFrame(() => {
-      Animated.timing(backdropCoverOpacity, {
-        toValue: 0,
-        duration: 350,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }).start();
-    });
-  }, [backdropCoverOpacity]);
 
-  const contentOpacity = useRef(new Animated.Value(1)).current;
-  const codeVisible = useRef(new Animated.Value(0)).current;
-  const fadeStartedRef = useRef(false);
+  const {
+    codeVisible,
+    categoriesVisible,
+    codeLabelText,
+    codeLabelOpacity,
+    contentOpacity,
+  } = useLobbyReveal({
+    roomCode: props.roomCode,
+    canStart,
+    sessionMode: props.sessionMode,
+    realBoard,
+    fadeOut: props.fadeOut,
+    onFadeOutDone: props.onFadeOutDone,
+  });
+
   const pageX = useRef(new Animated.Value(0)).current;
+  const startDragY = useRef(new Animated.Value(0)).current;
   const gestureAxisRef = useRef<'horizontal' | 'vertical' | null>(null);
   const dragXRef = useRef(0);
   const dragYRef = useRef(0);
   const leavingRef = useRef(false);
   const startRequestedRef = useRef(false);
-  const startDragY = useRef(new Animated.Value(0)).current;
-
-  // ── Code label text: swaps when canStart changes ────────────────────────
-  const [codeLabelText, setCodeLabelText] = useState('');
-  const codeLabelOpacity = useRef(new Animated.Value(1)).current;
-  // True once the cohesive initial reveal has run; guards the canStart swap.
-  const initialRevealDoneRef = useRef(false);
-  // Stable refs so the reveal callback doesn't go stale.
-  const canStartRef = useRef(canStart);
-  canStartRef.current = canStart;
-  const sessionModeRef = useRef(props.sessionMode);
-  sessionModeRef.current = props.sessionMode;
-
-  const categoriesVisible = useRef(new Animated.Value(0)).current;
-
-  // ── Code label fade-swap on canStart (only after initial reveal) ─────────
-  useEffect(() => {
-    if (!initialRevealDoneRef.current) return;
-    const newText = canStart
-      ? 'SWIPE UP TO START GAME'
-      : 'SHARE THIS ' + (props.sessionMode ?? 'ONLINE').toUpperCase() + ' ROOM';
-    Animated.timing(codeLabelOpacity, {
-      toValue: 0,
-      duration: 170,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      setCodeLabelText(newText);
-      Animated.timing(codeLabelOpacity, {
-        toValue: 1,
-        duration: 170,
-        useNativeDriver: true,
-      }).start();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canStart]);
-
-  // ── Fade out when game starts ─────────────────────────────────────────────
-
-  useEffect(() => {
-    if (!props.fadeOut || fadeStartedRef.current) return;
-    fadeStartedRef.current = true;
-    // This fade is the game-loading handoff, not optional decoration: it
-    // keeps board measurement and fitting concealed on every device even
-    // when the user's decorative animations preference is disabled.
-    Animated.timing(contentOpacity, {
-      toValue: 0,
-      duration: 250,
-      useNativeDriver: true,
-    }).start(() => props.onFadeOutDone?.());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.fadeOut]);
-
-  // ── Cohesive initial reveal ───────────────────────────────────────────────
-  // Room code, label, and board categories all fade in as one unit.
-  // Strategy: roomCode effect arms a ref + sets label text (still invisible).
-  //           realBoard effect fires the parallel animation once both are ready.
-  //           A fallback timer in the roomCode effect ensures the code block
-  //           always appears even if categories never load.
-
-  const roomCodeArmedRef = useRef(false);
-  const revealFiredRef = useRef(false);
-  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (props.roomCode <= 0) return;
-    // Arm: set label text while the block is still invisible.
-    roomCodeArmedRef.current = true;
-    setCodeLabelText(
-      canStartRef.current
-        ? 'SWIPE UP TO START GAME'
-        : 'SHARE THIS ' + (sessionModeRef.current ?? 'ONLINE').toUpperCase() + ' ROOM',
-    );
-    // Fallback: if categories never arrive, reveal the code block alone after 800ms.
-    revealTimerRef.current = setTimeout(() => {
-      if (revealFiredRef.current) return;
-      revealFiredRef.current = true;
-      initialRevealDoneRef.current = true;
-      requestAnimationFrame(() => {
-        Animated.timing(codeVisible, {
-          toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-        }).start();
-      });
-    }, 800);
-    return () => {
-      if (revealTimerRef.current) { clearTimeout(revealTimerRef.current); revealTimerRef.current = null; }
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.roomCode]);
-
-  useEffect(() => {
-    if (!realBoard) {
-      if (revealFiredRef.current) {
-        // Post-reveal category reload (host changed game # mid-lobby).
-        categoriesVisible.setValue(0);
-      }
-      return;
-    }
-    if (roomCodeArmedRef.current && !revealFiredRef.current) {
-      // Both are ready — fire cohesive reveal.
-      revealFiredRef.current = true;
-      initialRevealDoneRef.current = true;
-      if (revealTimerRef.current) { clearTimeout(revealTimerRef.current); revealTimerRef.current = null; }
-      requestAnimationFrame(() => {
-        Animated.parallel([
-          Animated.timing(codeVisible, {
-            toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-          }),
-          Animated.timing(categoriesVisible, {
-            toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-          }),
-        ]).start();
-      });
-    } else if (revealFiredRef.current) {
-      // Post-reveal category reload.
-      requestAnimationFrame(() => {
-        Animated.timing(categoriesVisible, {
-          toValue: 1, duration: 350, easing: Easing.out(Easing.ease), useNativeDriver: true,
-        }).start();
-      });
-    }
-  }, [realBoard, codeVisible, categoriesVisible]);
-
-  // ── R1/R2 category toggle ─────────────────────────────────────────────────
-  // Tapping a category header fades in the Round Two category name.
-
-  const catAnimsRef = useRef<Animated.Value[]>([]);
-  const toggledColsRef = useRef<Set<number>>(new Set());
-
-  // Keep per-column anims array in sync with column count.
-  const colCount = lobbyBoard.categories.length;
-  if (catAnimsRef.current.length !== colCount) {
-    catAnimsRef.current = Array.from({ length: colCount }, (_, i) =>
-      catAnimsRef.current[i] ?? new Animated.Value(0),
-    );
-  }
-
-  // Reset toggles whenever a new game is loaded.
-  useEffect(() => {
-    toggledColsRef.current = new Set();
-    catAnimsRef.current.forEach(a => a.setValue(0));
-  }, [round1Categories]);
-
-  const handleCategoryPress = useCallback((col: number) => {
-    if (!round2Categories || !round2Categories[col]) return;
-    const nowOn = !toggledColsRef.current.has(col);
-    if (nowOn) toggledColsRef.current.add(col);
-    else toggledColsRef.current.delete(col);
-    const anim = catAnimsRef.current[col];
-    if (anim) {
-      Animated.timing(anim, {
-        toValue: nowOn ? 1 : 0,
-        duration: 220,
-        easing: Easing.inOut(Easing.ease),
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [round2Categories]);
 
   // ── Sorted player slots (host always first) ───────────────────────────────
 
@@ -307,17 +141,17 @@ export function LobbyScreen(props: LobbyScreenProps) {
     if (leavingRef.current) return;
     leavingRef.current = true;
     // Page stays put; parent fades to black then transitions to menu.
-    props.onLeave();
-  }, [props]);
+    onLeave();
+  }, [onLeave]);
 
   const requestStart = useCallback(() => {
     if (!canStart || startRequestedRef.current) return;
     startRequestedRef.current = true;
-    props.onStart();
+    onStart();
     setTimeout(() => {
       startRequestedRef.current = false;
     }, 1000);
-  }, [canStart, props.onStart]);
+  }, [canStart, onStart]);
 
   const lobbyPanResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) => {
@@ -385,9 +219,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  // Gradient: split between original and previous tweak for balance.
-  const gradientLocations: [number, number] = [0.10, 0.47];
-
   // Chevron icons — mirror JoinGameScreen exactly:
   // drag LEFT  → right-side ">" icon slides in from the right
   // drag RIGHT → left-side  "<" icon slides in from the left
@@ -432,92 +263,16 @@ export function LobbyScreen(props: LobbyScreenProps) {
   return (
     <View style={styles.root} {...lobbyPanResponder.panHandlers}>
       <Animated.View style={styles.page}>
-
-        {/* 1. Game board as non-interactive backdrop */}
-        <View style={styles.boardBackdrop} pointerEvents="none">
-          {/* Blank board (no category names) always visible as base layer */}
-          <Board
-            board={{ categories: demoBoard.categories.map(c => ({ ...c, name: '' })) }}
-            burnedClueIds={EMPTY_BURNED}
-            locked={true}
-            onReady={handleBackdropBoardReady}
-          />
-          {/* Real categories fade in on top once loaded */}
-          {realBoard && (
-            <Animated.View style={[StyleSheet.absoluteFill, { opacity: categoriesVisible }]}>
-              <Board board={realBoard} burnedClueIds={EMPTY_BURNED} locked={true} />
-            </Animated.View>
-          )}
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.boardTypesetCover, { opacity: backdropCoverOpacity }]}
-          />
-        </View>
-
-        {/* 1b. Clickable category-toggle overlay (positioned over the board's category header row) */}
-        {round2Categories && (() => {
-          // Reproduce Board's flex layout to find the category row bounds.
-          const totalFlexH = 6.25; // 1.25 cat + 5 clue rows
-          const totalGapH = 5 * grid.lineWidth;
-          const catRowH = (height - totalGapH) * 1.25 / totalFlexH;
-          const colGap = grid.lineWidth;
-          const colW = (width - (colCount - 1) * colGap) / colCount;
-          return (
-            <View
-              style={[styles.catOverlayRow, { height: catRowH }]}
-              pointerEvents="box-none"
-            >
-              {lobbyBoard.categories.map((cat, col) => {
-                const r2Cat = round2Categories[col];
-                if (!r2Cat) return null;
-                const r2Missing = Math.max(0, 5 - r2Cat.clueCount);
-                const r2Suffix = r2Missing === 0 ? '' : r2Missing === 1 ? '*' : `*${r2Missing}`;
-                const r2Name = (r2Cat.name + r2Suffix).toUpperCase();
-                const anim = catAnimsRef.current[col];
-                if (!anim) return null;
-                return (
-                  <Pressable
-                    key={col}
-                    style={[styles.catOverlayCol, { width: colW, left: col * (colW + colGap) }]}
-                    onPress={() => handleCategoryPress(col)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Toggle Round Two category: ${r2Name}`}
-                  >
-                    {/* R2 name fades in over the R1 name when toggled */}
-                    <Animated.View
-                      style={[StyleSheet.absoluteFill, styles.catOverlayPanel, { opacity: anim }]}
-                      pointerEvents="none"
-                    >
-                      <Text
-                        style={styles.catOverlayText}
-                        numberOfLines={3}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.2}
-                        allowFontScaling={false}
-                      >
-                        {r2Name}
-                      </Text>
-                    </Animated.View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          );
-        })()}
-
-        {/* 2. Gradient: fades board into the background colour */}
-        <LinearGradient
-          pointerEvents="none"
-      colors={[colors.backgroundTransparent, colors.background]}
-          locations={gradientLocations}
-          style={styles.boardGradient}
+        <LobbyBoardBackdrop
+          lobbyBoard={lobbyBoard}
+          realBoard={realBoard}
+          categoriesVisible={categoriesVisible}
+          round1Categories={round1Categories}
+          round2Categories={round2Categories}
         />
 
         {/* 3. Interactive content layer */}
-        <Animated.View
-          style={[StyleSheet.absoluteFill, styles.contentLayer]}
-        >
-
+        <Animated.View style={[StyleSheet.absoluteFill, styles.contentLayer]}>
           {/* Bottom section: lobby code above, player bugs at the very bottom */}
           <View style={styles.bottomSection}>
             <Animated.View style={[styles.codeBlock, { opacity: codeVisible }]}>
@@ -566,7 +321,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
               onClose={() => setShowAdvanced(false)}
             />
           )}
-
         </Animated.View>
 
         {/* Drag-left → right-side ">" chevron (matches JoinGameScreen) */}
@@ -599,7 +353,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
           </View>
         </Animated.View>
 
-        {/* Swipe-up → green START pill at bottom-center */}
+        {/* Drag-up → bottom-center green START pill */}
         {canStart && (
           <Animated.View
             pointerEvents="none"
@@ -644,30 +398,6 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     backgroundColor: colors.bg,
   },
-  // Board fills entire page as backdrop, with a little breathing room around edges
-  boardBackdrop: {
-    position: 'absolute',
-    top: 6,
-    left: 8,
-    right: 8,
-    bottom: 0,
-  },
-  boardTypesetCover: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.background,
-  },
-  // Gradient covers the full screen from top, fading board out high up
-  boardGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
   contentLayer: {
     // sits above board + gradient
   },
@@ -705,34 +435,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(229,178,13,0.15)',
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 10,
-  },
-  // ── Category R1/R2 toggle overlay ───────────────────────────────────────
-  catOverlayRow: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-  },
-  catOverlayCol: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-  },
-  // Full-cell overlay panel: same blue as board cells, fades in over R1 name
-  catOverlayPanel: {
-    backgroundColor: colors.cell,
-    borderRadius: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-    paddingVertical: 4,
-  },
-  catOverlayText: {
-    fontFamily: typeTokens.board,
-    fontSize: 44,
-    color: colors.categoryText,
-    textAlign: 'center',
-    transform: [{ scaleX: 0.85 }],
   },
   // ── Exit chevron icons (JoinGameScreen pattern) ─────────────────────────
   exitIcon: {
