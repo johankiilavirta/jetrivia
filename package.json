@@ -17,6 +17,8 @@
     "relay": "tsx relay/index.ts",
     "relay:cf": "wrangler dev -c relay/cloudflare/wrangler.jsonc",
     "relay:deploy": "wrangler deploy -c relay/cloudflare/wrangler.jsonc",
+    "web:build": "expo export -p web",
+    "web:deploy": "npm run web:build && npm run relay:deploy",
     "solo": "tsx scripts/dev-solo.ts",
     "ui": "tsx scripts/ui-lab.ts",
     "ui:long-clue": "npm run ui -- --screen=long-clue",

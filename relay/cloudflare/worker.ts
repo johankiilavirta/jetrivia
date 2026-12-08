@@ -13,6 +13,8 @@ const ALLOCATION_ATTEMPTS = 25;
 
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomDO>;
+  /** The Expo web export (see wrangler.jsonc `assets`). */
+  ASSETS: Fetcher;
 }
 
 const CORS = {
@@ -104,7 +106,7 @@ export default {
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
-    if (url.pathname === '/' || url.pathname === '/health') {
+    if (url.pathname === '/health') {
       return json({ ok: true, service: 'je-trivia-relay' });
     }
 
@@ -122,6 +124,8 @@ export default {
     }
     if (match) return json(null, 404);
 
-    return new Response('Not found', { status: 404 });
+    // Everything else is the web client (hashed bundles under /_expo and
+    // /assets skip the Worker entirely, see run_worker_first).
+    return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
