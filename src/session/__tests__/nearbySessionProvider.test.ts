@@ -591,6 +591,8 @@ describe('NearbySessionProvider', () => {
     await vi.advanceTimersByTimeAsync(1200);
 
     expect(disconnected).toEqual(['GUEST-1']);
+    // The host grayed the guest's marker before dropping it.
+    expect(host.controls.filter(m => m.type === 'guest-liveness').map(m => m.state)).toEqual(['missed']);
     const names = (lastOfType(host, 'lobby-update')?.players as { name: string }[] | undefined)?.map(p => p.name);
     expect(names).toEqual(['Alice']);
   });
@@ -644,6 +646,7 @@ describe('NearbySessionProvider', () => {
     }
 
     const { host, guest } = setupLobby();
+    expect(host.provider.mode).toBe('nearby');
     await expect(host.provider.ready).resolves.toBe('local-host');
     await expect(guest.provider.ready).resolves.toBe('nearby-guest');
     const hostSeat = (lastOfType(guest, 'lobby-update')?.players as { peerId: string; isHost: boolean }[] | undefined)
