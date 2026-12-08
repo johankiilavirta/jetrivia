@@ -1,3 +1,4 @@
+import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
@@ -155,12 +156,14 @@ export function LobbyScreen(props: LobbyScreenProps) {
     }).start();
   }, [pageX, startDragY]);
 
-  const leaveLobby = useCallback((_direction: -1 | 1) => {
-    if (leavingRef.current) return;
+  const leaveLobby = useCallback(() => {
+    if (leavingRef.current || startRequestedRef.current) return;
     leavingRef.current = true;
     // Page stays put; parent fades to black then transitions to menu.
     onLeave();
   }, [onLeave]);
+
+  useHorizontalArrowKeys(showAdvanced || props.fadeOut ? null : leaveLobby);
 
   const requestStart = useCallback(() => {
     if (!canStart || startRequestedRef.current) return;
@@ -221,7 +224,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
             Math.abs(gesture.vx) >= EXIT_COMMIT_VELOCITY
           );
         if (committed) {
-          leaveLobby(dragXRef.current < 0 ? -1 : 1);
+          leaveLobby();
           return;
         }
       } else if (gestureAxisRef.current === 'vertical') {

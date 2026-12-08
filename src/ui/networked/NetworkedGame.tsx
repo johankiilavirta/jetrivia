@@ -400,8 +400,8 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
 
   return (
     <UndoRedoSwipe
-      canUndo={!recoveringLocally && (initialState?.canUndo ?? false)}
-      canRedo={!recoveringLocally && (initialState?.canRedo ?? false)}
+      canUndo={!settingsOpen && !recoveringLocally && (initialState?.canUndo ?? false)}
+      canRedo={!settingsOpen && !recoveringLocally && (initialState?.canRedo ?? false)}
       onUndo={() => {
         if (!recoveringLocally) sendAction(transport, serverPeerId, { type: 'UNDO' });
       }}

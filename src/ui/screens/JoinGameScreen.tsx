@@ -3,6 +3,7 @@ import {
   Animated,
   Easing,
   PanResponder,
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -13,6 +14,7 @@ import { connectionModeForRoomCode } from '../../session/roomCodes';
 import { ROOM_NAMES } from '../connectionModes';
 import type { CellRect } from '../components/BoardCell';
 import { HorizontalExitChevrons } from '../components/SwipeExitChevrons';
+import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
 import { ClueScreen } from './ClueScreen';
 import { colors, shadow, type as typeTokens } from '../theme/tokens';
 
@@ -23,6 +25,9 @@ const INTRO_HOLD_MS = 5000;
 const TEXT_FADE_MS = 170;
 const ENTER_CODE_HOLD_MS = 10000;
 const SWIPE_HINT_HOLD_MS = 5000;
+const BACK_HINT = Platform.OS === 'web'
+  ? 'PRESS ← OR → TO RETURN TO MAIN MENU'
+  : 'SWIPE LEFT TO RETURN TO MAIN MENU';
 const EXIT_COMMIT_DISTANCE = 100;
 const EXIT_COMMIT_VELOCITY = 0.5;
 
@@ -141,7 +146,7 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       transitionClueText(
         idlePrompt === 'enter-code'
           ? 'ENTER GAME CODE'
-          : 'SWIPE LEFT TO RETURN TO MAIN MENU',
+          : BACK_HINT,
       );
     }
   }, [
@@ -302,6 +307,8 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
       }
     });
   }, [chevronVisible, pageX, width]);
+
+  useHorizontalArrowKeys(() => returnToMenu(-1), () => returnToMenu(1));
 
   const exitResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>

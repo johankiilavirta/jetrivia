@@ -24,6 +24,7 @@ import {
   type PanResponderGestureState,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
 import { colors } from '../theme/tokens';
 
 /** Drag distance (px) that commits a dismiss swipe. */
@@ -36,6 +37,7 @@ export interface SettingsOverlayHandle {
 }
 
 interface SettingsOverlayProps {
+  editing?: boolean;
   /** Runs once the close animation has finished. */
   onClosed: () => void;
   /** Runs as closing starts, e.g. to drop a keyboard sheet. */
@@ -57,7 +59,7 @@ interface SettingsOverlayProps {
 type Axis = 'horizontal' | 'vertical';
 
 export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlayProps>(
-  function SettingsOverlay({ onClosed, onCloseStart, canSwipeDown, claimSwipes, children, outside }, ref) {
+  function SettingsOverlay({ onClosed, onCloseStart, canSwipeDown, claimSwipes, editing, children, outside }, ref) {
     const { height } = useWindowDimensions();
     const gradientH = useRef(new Animated.Value(0)).current;
     const contentOpacity = useRef(new Animated.Value(0)).current;
@@ -122,6 +124,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       });
     }, [contentOpacity, gradientH]);
 
+    useHorizontalArrowKeys(editing ? null : close);
     useImperativeHandle(ref, () => ({ close }), [close]);
 
     // ── Swipe to dismiss ────────────────────────────────────────────────────

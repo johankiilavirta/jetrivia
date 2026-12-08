@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { isOngoingMatch, matchBelongsToPlayer, type MatchResult } from '../../session/matchHistory';
+import { useHorizontalArrowKeys } from '../hooks/useHorizontalArrowKeys';
 import { Board } from '../components/Board';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { ScoreChart } from '../components/ScoreChart';
@@ -204,6 +205,8 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       };
     }),
   }), [dateColumns]);
+  useHorizontalArrowKeys(selectedMatch ? () => setSelectedMatch(null) : onBack);
+
   const exitResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
       Math.abs(gesture.dx) > 15 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
