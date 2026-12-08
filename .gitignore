@@ -4,7 +4,7 @@ dist/
 scripts/raw/
 private-question-files/
 
-# Question data stays local (the relay Docker build copies it from disk)
+# Question data stays local (not shipped in the repository)
 data/seasons/
 data/seasonFiles.ts
 

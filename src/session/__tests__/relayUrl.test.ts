@@ -42,14 +42,14 @@ describe('relayUrls', () => {
   });
 
   it('takes a full wss:// URL as-is and ignores the port field', () => {
-    expect(relayUrls('wss://relay.fly.dev', '8787')).toEqual({
-      ws: 'wss://relay.fly.dev',
-      http: 'https://relay.fly.dev',
+    expect(relayUrls('wss://relay.example.com', '8787')).toEqual({
+      ws: 'wss://relay.example.com',
+      http: 'https://relay.example.com',
     });
   });
 
   it('maps an https:// host to wss for the socket', () => {
-    expect(relayUrls('https://relay.fly.dev', '8787').ws).toBe('wss://relay.fly.dev');
+    expect(relayUrls('https://relay.example.com', '8787').ws).toBe('wss://relay.example.com');
   });
 
   it('keeps an explicit port embedded in a full URL', () => {
@@ -60,7 +60,7 @@ describe('relayUrls', () => {
   });
 
   it('trims whitespace and trailing slashes', () => {
-    expect(relayUrls(' wss://relay.fly.dev/ ', '8787').ws).toBe('wss://relay.fly.dev');
+    expect(relayUrls(' wss://relay.example.com/ ', '8787').ws).toBe('wss://relay.example.com');
     expect(relayUrls(' localhost ', ' 8787 ').ws).toBe('ws://localhost:8787');
   });
 

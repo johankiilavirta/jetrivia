@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import type { CategoryData, GameData, GameIndex, GameInfo } from '../src/data/gameLoader.js';
 import { STARTER_GAME } from '../src/data/starterGame.js';
-import { RoomCore, starterGameInfo } from './cloudflare/roomCore.js';
+import { RoomCore, starterGameInfo } from './core/roomCore.js';
 
 // Clients route codes by range (src/session/roomCodes.ts).
 const RELAY_ROOM_MIN = 500;

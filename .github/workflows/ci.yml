@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -45,8 +49,11 @@ jobs:
   deploy:
     name: Deploy to Cloudflare
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://jetrivia.johankiilavirta.com
     concurrency:
       group: deploy-production
       cancel-in-progress: false
@@ -77,3 +84,19 @@ jobs:
       - name: Build and deploy
         if: env.CLOUDFLARE_API_TOKEN != ''
         run: npm run deploy
+
+      - name: Verify live health endpoint
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          EXPECTED_SHA="$(git rev-parse --short HEAD)"
+          for attempt in 1 2 3 4 5; do
+            BODY="$(curl -fsS https://jetrivia.johankiilavirta.com/health || true)"
+            if echo "$BODY" | grep -q "\"ok\":true" && echo "$BODY" | grep -q "\"version\":\"$EXPECTED_SHA\""; then
+              echo "Health check passed: $BODY"
+              exit 0
+            fi
+            echo "Attempt $attempt did not match $EXPECTED_SHA yet: $BODY"
+            sleep 3
+          done
+          echo "Health check failed to observe deployed SHA $EXPECTED_SHA" >&2
+          exit 1
