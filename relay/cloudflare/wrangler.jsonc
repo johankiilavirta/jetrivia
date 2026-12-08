@@ -1,5 +1,5 @@
 {
-  // Cloudflare relay for online mode. Deploy: npm run relay:deploy
+  // Online relay and web client. Deploy with `npm run deploy` (builds the web client first).
   "name": "jetrivia-relay",
   "main": "worker.ts",
   "compatibility_date": "2025-09-01",
@@ -15,6 +15,12 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/*", "!/_expo/*", "!/assets/*"]
   },
+  // Per client IP and Cloudflare location, approximate by design.
+  "ratelimits": [
+    { "name": "CONNECT_LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }
+  ],
+  // A deploy restarts every room object, dropping games in progress; the app
+  // offers RESUME GAME from its on-device snapshot.
   "durable_objects": {
     "bindings": [{ "name": "ROOMS", "class_name": "RoomDO" }]
   },

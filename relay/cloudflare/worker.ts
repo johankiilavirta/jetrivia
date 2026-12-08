@@ -1,6 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { STARTER_GAME } from '../../src/data/starterGame.js';
-import { RoomCore } from './roomCore.js';
+import { RoomCore, starterGameInfo } from './roomCore.js';
 
 // Cloudflare entry point. One Durable Object per room code (500-999); a
 // room's object is created near whoever first reaches it, so it lives close
@@ -15,6 +14,10 @@ export interface Env {
   ROOMS: DurableObjectNamespace<RoomDO>;
   /** The Expo web export (see wrangler.jsonc `assets`). */
   ASSETS: Fetcher;
+  /** New WebSocket connections per client IP (see wrangler.jsonc `ratelimits`). */
+  CONNECT_LIMITER?: RateLimit;
+  /** The deployed commit, passed with `wrangler deploy --var GIT_SHA:...`. */
+  GIT_SHA?: string;
 }
 
 const CORS = {
@@ -51,12 +54,14 @@ export class RoomDO extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     server.accept();
-    const peerId = core.connect(server);
-    server.addEventListener('message', (event) => {
-      if (typeof event.data === 'string') core.message(peerId, event.data);
-    });
-    server.addEventListener('close', () => core.disconnect(peerId));
-    server.addEventListener('error', () => core.disconnect(peerId));
+    const peerId = core.connect(server, url.searchParams.get('v'));
+    if (peerId != null) {
+      server.addEventListener('message', (event) => {
+        if (typeof event.data === 'string') core.message(peerId, event.data);
+      });
+      server.addEventListener('close', () => core.disconnect(peerId));
+      server.addEventListener('error', () => core.disconnect(peerId));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 }
@@ -69,6 +74,8 @@ function forward(request: Request, code: number, claim: boolean): Request {
   const target = new URL('https://room.internal/');
   target.searchParams.set('room', String(code));
   if (claim) target.searchParams.set('claim', '1');
+  const version = new URL(request.url).searchParams.get('v');
+  if (version != null) target.searchParams.set('v', version);
   return new Request(target, { headers: request.headers });
 }
 
@@ -102,26 +109,21 @@ export default {
     const url = new URL(request.url);
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      if (env.CONNECT_LIMITER) {
+        const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+        const { success } = await env.CONNECT_LIMITER.limit({ key: ip });
+        if (!success) return new Response('Too many connections, try again shortly', { status: 429 });
+      }
       return routeSocket(request, env, url);
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'je-trivia-relay' });
+      return json({ ok: true, service: 'je-trivia-relay', version: env.GIT_SHA ?? 'dev' });
     }
 
-    // Season files aren't deployed to the edge, so only the built-in starter
-    // game can be previewed; every other id 404s, same as the Fly relay did.
     const match = url.pathname.match(/^\/game-info\/(\d+)$/);
-    if (match && Number(match[1]) === 0) {
-      const toInfo = (c: { name: string; clues: unknown[] }) => ({ name: c.name, clueCount: c.clues.length });
-      return json({
-        airDate: STARTER_GAME.airDate,
-        season: null,
-        round1: STARTER_GAME.round1.map(toInfo),
-        round2: STARTER_GAME.round2.map(toInfo),
-      });
-    }
+    if (match && Number(match[1]) === 0) return json(starterGameInfo());
     if (match) return json(null, 404);
 
     // Everything else is the web client (hashed bundles under /_expo and

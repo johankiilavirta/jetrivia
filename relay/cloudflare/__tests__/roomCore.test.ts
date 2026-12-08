@@ -20,7 +20,9 @@ function setup(options: Partial<ConstructorParameters<typeof RoomCore>[0]> = {})
   const core = new RoomCore({ code: 612, onClosed, ...options });
   const join = (): { ws: FakeSocket; peerId: string } => {
     const ws = new FakeSocket();
-    return { ws, peerId: core.connect(ws) };
+    const peerId = core.connect(ws);
+    if (peerId == null) throw new Error('connection was turned away');
+    return { ws, peerId };
   };
   const send = (peerId: string, msg: object) => core.message(peerId, JSON.stringify(msg));
   return { core, onClosed, join, send };
@@ -238,3 +240,56 @@ describe('RoomCore timers', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe('RoomCore limits', () => {
+  it('turns away a client on an older protocol with an update message', () => {
+    const { core } = setup();
+    const ws = new FakeSocket();
+    expect(core.connect(ws, '0')).toBeNull();
+    expect(ws.last('room-error')?.message).toMatch(/Update the app/);
+    expect(ws.closed?.code).toBe(1008);
+    expect(core.connectionCount).toBe(0);
+  });
+
+  it('caps how many sockets one room accepts', () => {
+    const { core, join } = setup({ maxConnections: 2 });
+    join();
+    join();
+    const extra = new FakeSocket();
+    expect(core.connect(extra)).toBeNull();
+    expect(extra.last('room-error')?.message).toMatch(/busy/);
+    expect(core.connectionCount).toBe(2);
+  });
+
+  it('disconnects a socket that floods messages', () => {
+    const { core, join, send } = setup({ maxMessagesPerSecond: 5 });
+    const spammer = join();
+    for (let i = 0; i < 6; i++) send(spammer.peerId, { type: 'check-room', roomCode: 612 });
+    expect(spammer.ws.closed?.code).toBe(1008);
+    expect(core.connectionCount).toBe(0);
+
+    const steady = join();
+    for (let i = 0; i < 5; i++) {
+      send(steady.peerId, { type: 'check-room', roomCode: 612 });
+      vi.advanceTimersByTime(300);
+    }
+    expect(steady.ws.closed).toBeNull();
+  });
+
+  it('starts a looked-up game by number when the host sends no board', () => {
+    const board = {
+      gameNumber: 42,
+      airDate: '2001-01-01',
+      round1: [{ name: 'LOOKED UP', clues: [{ value: 200, text: 'T', answer: 'A' }] }],
+      round2: [],
+    };
+    const lookupGame = vi.fn((n: number) => (n === 42 ? board : null));
+    const { join, send } = setup({ allowSolo: true, lookupGame });
+    const host = join();
+    send(host.peerId, { type: 'create-room', playerName: 'Ada' });
+    send(host.peerId, { type: 'start-game', gameId: 42 });
+    expect(lookupGame).toHaveBeenCalledWith(42);
+    expect(host.ws.last('game-started')?.board).toEqual(board);
+  });
+});
+

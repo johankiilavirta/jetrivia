@@ -1,7 +1,9 @@
+import { createInitialState } from '../../src/engine/reducer.js';
+import { RELAY_PROTOCOL_VERSION } from '../../src/engine/relayProtocol.js';
 import { createServer } from '../../src/engine/server.js';
 import { buildServerOptions, validateResumeState } from '../../src/engine/gameSetup.js';
 import type { GameState } from '../../src/engine/types.js';
-import type { CategoryData, GameData } from '../../src/data/gameLoader.js';
+import type { CategoryData, GameData, GameInfo } from '../../src/data/gameLoader.js';
 import { STARTER_GAME } from '../../src/data/starterGame.js';
 import { RoomServerTransport, type Room, type RelaySocket } from '../room.js';
 
@@ -25,6 +27,12 @@ export interface RoomCoreOptions {
   /** App-level keepalive so mobile NATs and proxies don't drop quiet sockets. */
   keepaliveMs?: number;
   maxMessageChars?: number;
+  maxConnections?: number;
+  maxMessagesPerSecond?: number;
+  /** Local dev only: boards from season files on disk, by game number. */
+  lookupGame?: (gameNumber: number) => GameData | null;
+  /** Local dev only: start with every clue but one already played. */
+  fastForward?: boolean;
   /** Fired once the room is gone and no sockets remain. */
   onClosed?: () => void;
 }
@@ -33,6 +41,9 @@ export const DEFAULT_EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
 export const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 const DEFAULT_KEEPALIVE_MS = 25_000;
 const DEFAULT_MAX_MESSAGE_CHARS = 2_000_000;
+const DEFAULT_MAX_CONNECTIONS = 4;
+const DEFAULT_MAX_MESSAGES_PER_SECOND = 40;
+const OUTDATED_CLIENT_MESSAGE = 'This version of JE Trivia is too old to play online. Update the app to keep playing.';
 const MAX_NAME_LENGTH = 24;
 const MAX_CATEGORIES = 12;
 const MAX_CLUES_PER_CATEGORY = 10;
@@ -61,6 +72,16 @@ export function isValidBoard(value: unknown): value is GameData {
     && isValidCategories(board.round2);
 }
 
+export function starterGameInfo(): GameInfo {
+  const toInfo = (c: CategoryData) => ({ name: c.name, clueCount: c.clues.length });
+  return {
+    airDate: STARTER_GAME.airDate,
+    season: null,
+    round1: STARTER_GAME.round1.map(toInfo),
+    round2: STARTER_GAME.round2.map(toInfo),
+  };
+}
+
 function starterBoard(): GameData & { season: null } {
   return {
     gameNumber: STARTER_GAME.gameNumber,
@@ -74,6 +95,7 @@ function starterBoard(): GameData & { season: null } {
 
 export class RoomCore {
   private readonly conns = new Map<string, RelayConn>();
+  private readonly messageWindows = new Map<string, { startedAt: number; count: number }>();
   private room: Room | null = null;
   private claimed = false;
   private nextId = 1;
@@ -83,12 +105,16 @@ export class RoomCore {
   private readonly idleTimeoutMs: number;
   private readonly keepaliveMs: number;
   private readonly maxMessageChars: number;
+  private readonly maxConnections: number;
+  private readonly maxMessagesPerSecond: number;
 
   constructor(private readonly options: RoomCoreOptions) {
     this.emptyRoomGraceMs = options.emptyRoomGraceMs ?? DEFAULT_EMPTY_ROOM_GRACE_MS;
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.keepaliveMs = options.keepaliveMs ?? DEFAULT_KEEPALIVE_MS;
     this.maxMessageChars = options.maxMessageChars ?? DEFAULT_MAX_MESSAGE_CHARS;
+    this.maxConnections = options.maxConnections ?? DEFAULT_MAX_CONNECTIONS;
+    this.maxMessagesPerSecond = options.maxMessagesPerSecond ?? DEFAULT_MAX_MESSAGES_PER_SECOND;
   }
 
   get code(): number {
@@ -113,7 +139,18 @@ export class RoomCore {
     return true;
   }
 
-  connect(ws: RelayConn): string {
+  /** Returns null when the socket was turned away (outdated client or a full room). */
+  connect(ws: RelayConn, protocolVersion: string | null = String(RELAY_PROTOCOL_VERSION)): string | null {
+    if (protocolVersion !== String(RELAY_PROTOCOL_VERSION)) {
+      this.sendTo(ws, { type: 'room-error', message: OUTDATED_CLIENT_MESSAGE });
+      ws.close(1008, 'Outdated client');
+      return null;
+    }
+    if (this.conns.size >= this.maxConnections) {
+      this.sendTo(ws, { type: 'room-error', message: 'Room is busy, try again shortly' });
+      ws.close(1013, 'Room busy');
+      return null;
+    }
     const peerId = `peer-${this.nextId++}`;
     this.conns.set(peerId, ws);
     this.touch();
@@ -123,6 +160,7 @@ export class RoomCore {
   }
 
   disconnect(peerId: string): void {
+    this.messageWindows.delete(peerId);
     if (!this.conns.delete(peerId)) return;
     this.removeFromRoom(peerId);
     this.maybeFinish();
@@ -130,6 +168,11 @@ export class RoomCore {
 
   message(peerId: string, raw: string): void {
     if (!this.conns.has(peerId) || raw.length > this.maxMessageChars) return;
+    if (this.exceedsMessageRate(peerId)) {
+      this.conns.get(peerId)?.close(1008, 'Too many messages');
+      this.disconnect(peerId);
+      return;
+    }
     this.touch();
 
     let msg: Record<string, unknown>;
@@ -247,9 +290,11 @@ export class RoomCore {
     // No season files on the edge: clients send the board they picked. Only
     // the built-in starter game can be looked up by number.
     const providedBoard = isValidBoard(msg.board) ? msg.board : null;
+    const gameId = msg.gameId != null && msg.gameId !== '' ? Number(msg.gameId) : null;
+    const lookedUp = gameId != null && Number.isFinite(gameId) ? this.options.lookupGame?.(gameId) ?? null : null;
     const gameData: GameData | null = resumeState
       ? (resume?.board ?? null)
-      : providedBoard ?? starterBoard();
+      : providedBoard ?? lookedUp ?? starterBoard();
 
     const buzzerDelay = Number(msg.buzzerDelay);
     const serverOptions = buildServerOptions(
@@ -266,6 +311,16 @@ export class RoomCore {
     room.serverTransport = serverTransport;
 
     const playerNames = room.players.map(p => p.name);
+    if (this.options.fastForward && !serverOptions.initialState) {
+      const clueIds = (cats: CategoryData[], offset: number) =>
+        cats.flatMap((c, col) => c.clues.map((_, row) => offset + col * 5 + row));
+      const allIds = gameData
+        ? [...clueIds(gameData.round1, 0), ...clueIds(gameData.round2, 30)]
+        : Array.from({ length: serverOptions.totalClues }, (_, i) => i);
+      const initial = createInitialState(playerNames, serverOptions.totalClues, gameData?.final ?? null);
+      initial.burnedClueIds = allIds.slice(0, -1);
+      serverOptions.initialState = initial;
+    }
     room.gameServer = createServer(serverTransport, playerNames, {
       ...serverOptions,
       hostPeerId: room.hostPeerId,
@@ -372,6 +427,17 @@ export class RoomCore {
     this.conns.clear();
     this.dissolve();
     this.maybeFinish();
+  }
+
+  private exceedsMessageRate(peerId: string): boolean {
+    const now = Date.now();
+    const window = this.messageWindows.get(peerId);
+    if (!window || now - window.startedAt >= 1000) {
+      this.messageWindows.set(peerId, { startedAt: now, count: 1 });
+      return false;
+    }
+    window.count += 1;
+    return window.count > this.maxMessagesPerSecond;
   }
 
   // --- timers and sending ---
