@@ -3,8 +3,6 @@ import type { GameState } from './types.js';
 
 export const TOTAL_CLUES_DEMO = 30;
 
-// Structural, so both the relay's and the app's game types fit without importing each other.
-
 export interface SetupCategoryData {
   name: string;
   clues: { value: number; text: string; answer: string }[];
@@ -16,8 +14,6 @@ export interface SetupGameData {
   final?: { category: string; text: string; answer: string } | undefined;
 }
 
-/** Sum of actual clues across categories (incomplete categories count
- *  what they have, so the game ends exactly when the board is empty). */
 export function countClues(cats: SetupCategoryData[]): number {
   return cats.reduce((n, c) => n + c.clues.length, 0);
 }

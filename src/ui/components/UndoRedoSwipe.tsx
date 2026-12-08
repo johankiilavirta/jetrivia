@@ -36,8 +36,6 @@ export function UndoRedoSwipe({
   const onRedoRef = useRef(onRedo);
   onRedoRef.current = onRedo;
 
-  // Web keyboard shortcuts: swipes are awkward with a mouse, so the arrow
-  // keys mirror the gestures (left = undo, right = redo).
   useEffect(() => {
     if (typeof window === 'undefined' || !window.addEventListener) return;
     const handler = (e: KeyboardEvent) => {

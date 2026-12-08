@@ -19,9 +19,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../theme/tokens';
 
-/** Drag distance (px) that commits a dismiss swipe. */
 const DISMISS_DISTANCE = 60;
-/** Release velocity (px/ms) that commits a dismiss swipe. */
 const DISMISS_VELOCITY = 0.7;
 
 export interface SettingsOverlayHandle {

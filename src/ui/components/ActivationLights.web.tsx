@@ -31,8 +31,6 @@ export const ActivationLights = memo(function ActivationLights({ lights }: Activ
   const bandRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
 
-  // The window is compared by value: parents rebuild the prop object, and
-  // rescheduling on a phantom "new window" would restart the pop.
   const lightsKey = lights ? `${lights.deadline}/${lights.durationMs}/${lights.flash}` : null;
   const lightsRef = useRef(lights);
   lightsRef.current = lights;

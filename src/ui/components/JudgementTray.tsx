@@ -14,7 +14,6 @@ export interface JudgementStand {
 
 interface JudgementTrayProps {
   players: Player[];
-  /** Local player shown first — must match the score bar's ordering. */
   localPlayerId?: string | undefined;
   stands: JudgementStand[];
   onJudge: (playerId: string, correct: boolean, penalty?: boolean) => void;
@@ -22,11 +21,6 @@ interface JudgementTrayProps {
   finalWager?: boolean;
 }
 
-/**
- * Verdict tabs that rise from behind each judged player's score bug. A verdict
- * that leaves more judging to do slides its tab down before committing; the
- * last verdict commits immediately.
- */
 export function JudgementTray({
   players,
   localPlayerId,
@@ -77,7 +71,7 @@ function JudgementTab({
   useEffect(() => {
     requestAnimationFrame(() => {
       Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
+        Animated.delay(220),
         Animated.spring(rise, {
           toValue: 1,
           friction: 8,
@@ -212,9 +206,6 @@ function JudgeButton({
 }
 
 const styles = StyleSheet.create({
-  // Mirrors PlayerHeader's row inside the screen's 3% horizontal inset, so
-  // each slot sits exactly over that player's score bug — flush against its
-  // top edge (8 = the screen's bottom padding).
   row: {
     position: 'absolute',
     left: '2%',

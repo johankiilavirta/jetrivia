@@ -6,9 +6,6 @@ export async function triggerBuzzFeedback(): Promise<void> {
   try {
     if (Platform.OS === 'ios') {
       if (BuzzHaptics?.buzz()) return;
-      // A single notification pulse is easy to miss on a phone resting in a
-      // hand or on a table. Three deliberate impacts read as an actual buzzer
-      // cue while remaining short enough not to delay play.
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       await pause(110);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);

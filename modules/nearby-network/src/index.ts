@@ -29,7 +29,6 @@ export interface NearbyNetworkNativeModule extends NativeModule<NearbyNetworkEve
 }
 
 export interface BuzzHapticsNativeModule extends NativeModule {
-  /** Returns true when the custom Core Haptics pattern was started. */
   buzz(): boolean;
 }
 

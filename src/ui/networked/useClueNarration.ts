@@ -36,8 +36,6 @@ export interface ClueNarrationOptions {
   gameNumber: number | undefined;
 }
 
-/** Host-only clue narration. The server opens buzzing once this device
- *  reports that narration finished. */
 export function useClueNarration({
   transport,
   serverPeerId,

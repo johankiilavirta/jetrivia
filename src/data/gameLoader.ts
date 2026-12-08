@@ -91,10 +91,6 @@ export function getVisibleBoard(
     return { categories: full.categories };
   }
 
-  // Single-column play is a sequential category lane: as soon as its five
-  // clues are gone, advance to the next category. This cannot use the
-  // multi-column completion/backfill algorithm below, which intentionally
-  // anchors one reserve to each original visible slot.
   if (showCount === 1) {
     const burned = new Set(burnedClueIds);
     const nextIndex = full.categories.findIndex(category =>

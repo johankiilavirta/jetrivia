@@ -37,16 +37,6 @@ function fadeIn(value: Animated.Value): void {
   });
 }
 
-/**
- * Coordinates the lobby's initial reveal, the code label swap, and the
- * game-start fade-out.
- *
- * The room code block appears once there is a room code and either the
- * board's categories have loaded or REVEAL_FALLBACK_MS has passed. Categories
- * fade in whenever a board is present after that, so they reveal together
- * with the code when both are ready, and on their own when they arrive late
- * or reload after the host changes the game number.
- */
 export function useLobbyReveal({
   roomCode,
   canStart,

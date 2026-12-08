@@ -19,10 +19,6 @@ interface ActivationLightsProps {
   } | null | undefined;
 }
 
-/**
- * The activation lights double as the answer timer: they pop when the buzzers
- * open, hold, then go out from the outermost pair inward until time is up.
- */
 export const ActivationLights = memo(function ActivationLights({ lights }: ActivationLightsProps) {
   const [activeLights, setActiveLights] = useState<NonNullable<ActivationLightsProps['lights']>>(() => {
     return lights ?? { deadline: 0, durationMs: 1, flash: false };
@@ -135,7 +131,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   row: {
-    width: '86.4%', // LIGHTS_WIDTH_PCT
+    width: '86.4%',
     flexDirection: 'row',
     justifyContent: 'space-between',
   },

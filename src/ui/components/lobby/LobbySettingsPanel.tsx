@@ -39,7 +39,6 @@ export interface LobbySettingsPanelProps {
   seasonNumber: number | null;
   gameInfoStatus: 'idle' | 'loading' | 'not-found';
   connectionMode?: SessionMode | undefined;
-  /** Switches to the next transport; omitted once a guest has joined. */
   onConnectionModeCycle?: (() => void) | undefined;
   onClose: () => void;
 }
@@ -185,9 +184,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
       const start = gameIdSwipeStartRef.current;
       const direction: -1 | 1 = dy < 0 ? 1 : -1;
       const distanceSteps = Math.floor(Math.abs(dy) / 28);
-      // PanResponder velocities are expressed in roughly px/ms (the same
-      // scale used by the sheet's 0.7 swipe threshold). A quick flick therefore
-      // adds several valid-game steps while a slow drag stays distance-driven.
       const momentumSteps = Math.floor(Math.abs(vy) * 4);
       const steps = Math.max(1, distanceSteps + momentumSteps);
       const next = nextCompleteGameNumber(
@@ -219,8 +215,6 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
         updateGameIdFromSwipe(gesture.dy, gesture.vy);
       },
       onPanResponderRelease: () => {
-        // Let a Pressable release that follows this responder event know that
-        // it was a swipe, not a tap. Clear shortly afterward for the next tap.
         gameIdSwipeActiveRef.current = true;
         endGameIdTouch();
         setTimeout(() => { gameIdSwipeActiveRef.current = false; }, 100);

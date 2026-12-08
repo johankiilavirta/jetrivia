@@ -13,8 +13,6 @@ export const colors = {
   gold: '#E5B20D',
   boardValue: '#DA9D5C',
   goldBright: '#FFCC00',
-  /** Grid line color between cells — same as the app background, so the
-   *  lines read as the background showing through, not a second black. */
   grid: APP_BACKGROUND,
   activeOutline: '#2E5BFF',
   categoryText: '#FFFFFF',

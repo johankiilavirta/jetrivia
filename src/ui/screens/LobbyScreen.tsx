@@ -56,7 +56,6 @@ export function LobbyScreen(props: LobbyScreenProps) {
   const { onStart, onLeave } = props;
   const prefs = useAppPreferences();
   const canStart = props.isHost && props.players.length >= MAX_PLAYERS;
-  // Switching re-creates the room, so only a host with no guest may do it.
   const { sessionMode, connectionModes, onConnectionModeChange } = props;
   const canChangeConnection =
     props.isHost &&

@@ -50,9 +50,6 @@ export function useVisibleGameState({
     const transition = classifyFinalTransition(current, incoming, fjFadeActiveRef.current);
 
     if (transition === 'hold' && current) {
-      // While a fade is already running, don't restart it — just keep the
-      // frozen screen's scores current; the running fade swaps to
-      // latestStateRef when it lands.
       const tempState = { ...current, players: incoming.players };
       currentVisibleStateRef.current = tempState;
       setGameState(tempState);

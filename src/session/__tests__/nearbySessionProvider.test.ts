@@ -4,14 +4,8 @@ import { createInitialState } from '../../engine/reducer.js';
 import type { GameData } from '../../data/gameLoader';
 import type { SessionControlMessage } from '../sessionProvider';
 
-/**
- * Fake in-JS "native layer" standing in for the NearbyNetwork Expo module
- * (which is null under vitest — no iOS runtime). The real module is one
- * singleton per device; here several providers share one mock, so the bus
- * tracks which fake device is "running" (set explicitly around provider
- * calls, and automatically while delivering events) and routes host(),
- * browse(), connect(), send() and stop() between devices accordingly.
- */
+/** Stands in for the native module, which is null under vitest. Several providers
+ *  share it, so the bus tracks which fake device is running and routes calls. */
 const bus = vi.hoisted(() => {
   interface Device {
     peerId: string;
@@ -149,9 +143,6 @@ interface TestPeer {
   run<T>(fn: () => T): T;
 }
 
-/** Construct a provider on its own fake device, mirroring App.tsx's
- *  handlers: collect control messages and install the game client
- *  synchronously on game-started (before the host links transports). */
 function createPeer(role: 'host' | 'guest', peerId: string): TestPeer {
   const device = bus.begin(peerId);
   const provider = bus.run(device, () => new NearbySessionProvider(role));

@@ -90,8 +90,6 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
     vibrationPreferenceChangedRef.current = true;
     setVibrationEnabledState(enabled);
     if (PERSISTENCE_ENABLED) void saveVibrationEnabled(enabled);
-    // Enabling doubles as a hardware check, so players know before the next
-    // clue whether their phone is actually producing feedback.
     if (enabled) void triggerBuzzFeedback();
   }, []);
 

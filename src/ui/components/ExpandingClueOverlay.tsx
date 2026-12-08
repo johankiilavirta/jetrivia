@@ -5,26 +5,15 @@ import type { CellRect } from './BoardCell';
 const EXPAND_MS = 250;
 
 interface ExpandingClueOverlayProps {
-  /** The tapped grid cell's rect in window coords — the card grows from here.
-   *  Null (e.g. reconnecting into an active clue) means no animation. */
   fromRect: CellRect | null;
   animate: boolean;
-  /** How much space the child's layout keeps clear at the bottom (the
-   *  player bar). The overlay itself fills the whole screen — so bottom
-   *  sheets inside can dock to the true bottom edge and stay tappable —
-   *  and this is only used to aim the grow animation at the card's
-   *  visual center. */
   bottomInset?: number | undefined;
   onExpanded?: (() => void) | undefined;
   children: React.ReactNode;
 }
 
-/** The card's width as a fraction of the screen — must equal
- *  1 - 2 * CARD_H_PAD (the card's 5% side margins in ClueScreen). */
 const CARD_WIDTH_FRACTION = 0.9;
 
-/** Full-screen clue overlay that grows out of the tapped board cell. Mount it
- *  keyed by clue id so each pick replays the grow. */
 export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExpanded, children }: ExpandingClueOverlayProps) {
   const { width: ow, height: oh } = useWindowDimensions();
   // Decide at mount. A reconnect may finish measuring its board after the

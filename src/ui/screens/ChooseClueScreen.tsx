@@ -17,7 +17,6 @@ interface ChooseClueScreenProps {
   onSkipClue?: ((clueId: number) => void) | undefined;
   disconnectedPlayerId?: string | null;
   promotingPlayerId?: string | null;
-  /** Recovery keeps the board visible but blocks new board actions. */
   recovering?: boolean;
   boardAnimKey?: number | undefined;
   onBoardVisible?: (() => void) | undefined;
@@ -43,7 +42,6 @@ export function ChooseClueScreen({
   const locked =
     recovering || (state.currentTurnPlayerId !== null && state.currentTurnPlayerId !== localPlayerId);
 
-  // Final Wager is nobody's turn: everyone wagers and answers at once.
   const isFinalWager = state.activeClue?.id === -1;
 
   // The FJ backdrop above always leaves the bar's strip open; the bar itself
@@ -128,9 +126,6 @@ export function ChooseClueScreen({
                 }),
               },
             ],
-            // The slide alone can leave the blocks' top edge peeking on
-            // devices with a bottom inset (nothing clips the bar), so it
-            // fades out in lockstep — hidden means invisible.
             opacity: barSlide.interpolate({
               inputRange: [0, 1],
               outputRange: [1, 0],
@@ -167,11 +162,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.bg,
-    // The board occupies exactly the clue card's footprint, so the card
-    // expands over it edge-for-edge: same 5% side / 2% top insets, and
-    // the gap below the board puts its bottom edge where the card's
-    // bottom edge lands (bar inset + card bottom margin, minus the bar
-    // itself).
     paddingTop: '2%',
     paddingBottom: 8,
     gap: PLAYER_BAR_HEIGHT + CARD_BOTTOM_MARGIN - (8 + PLAYER_BLOCK_HEIGHT),

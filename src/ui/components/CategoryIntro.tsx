@@ -13,8 +13,6 @@ import { sanitizeText } from '../../engine/sanitizeText';
 const HOLD_MS = 966;
 const SLIDE_MS = 254;
 interface CategoryIntroProps {
-  /** Category names in board order. The 6th (backfilled) category should
-   *  already carry its trailing " *". */
   categories: string[];
   onDone: () => void;
   acceleratedFromIndex?: number | undefined;
@@ -71,8 +69,6 @@ function fitIntroFont(text: string, width: number, height: number): number {
   return MIN_INTRO_FONT;
 }
 
-/** Round intro: the category cards push past one at a time, then fade out to
- *  reveal the board. Tap to skip. Mount keyed by round so each round replays it. */
 export function CategoryIntro({
   categories,
   onDone,
@@ -135,8 +131,6 @@ export function CategoryIntro({
     tapFadeStartedRef.current = false;
 
     const n = categories.length;
-    // The fitted cards render normally behind a solid black cover. Only after
-    // native text layout reports completion does the cover fade away.
     const steps: Animated.CompositeAnimation[] = [
       Animated.timing(revealCoverOpacity, {
         toValue: 0,

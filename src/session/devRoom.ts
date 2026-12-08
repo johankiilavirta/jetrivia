@@ -1,10 +1,3 @@
-/**
- * Development shortcut (EXPO_PUBLIC_ROOM, used by `npm run solo` and
- * scripts/test-ios.ts): join a fixed online room, create it at that code if
- * it doesn't exist yet, and start the game once enough players are in and
- * this device is the host. Never persisted.
- */
-
 import { createClient } from '../engine/client';
 import type { GameData } from '../data/gameLoader';
 import type { SessionProvider } from './sessionProvider';

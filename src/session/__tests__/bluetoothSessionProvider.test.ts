@@ -634,9 +634,6 @@ describe('BluetoothSessionProvider', () => {
     const superseded = lastOfType(staleHost.controls, 'superseded-host');
     expect(superseded?.epoch).toBe(2);
     expect(superseded?.oldEpoch).toBe(1);
-    // The demoting side must never tell the WINNING host "a newer host is
-    // active": the promoted app treats room-error as fatal and would quit
-    // to the menu mid-game.
     expect(lastOfType(promoted.controls, 'room-error')).toBeUndefined();
 
     staleHost.run(() => staleHost.provider.stop());
@@ -673,8 +670,6 @@ describe('BluetoothSessionProvider', () => {
     vi.useFakeTimers();
     const saved = createInitialState(['Alice', 'Bob'], 1, null);
 
-    // Alice's committed host survived a radio blip; Bob's side declared it
-    // dead and instantly re-hosted as a CANDIDATE under Alice's exact triple.
     const committed = createPeer('host', 'ORIGINAL-HOST');
     committed.run(() => committed.provider.createRoom('Alice', 142, auth(1, 'leader-alice')));
     committed.run(() => committed.provider.startGame({ resume: { state: saved, board: fixtures.game } }));

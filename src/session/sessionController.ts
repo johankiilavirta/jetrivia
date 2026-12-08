@@ -1,9 +1,3 @@
-/**
- * Non-React session state machine: connecting, reconnecting, local host
- * failover, and persistence. Platform dependencies are injected so the whole
- * failover flow runs under Node with fake timers.
- */
-
 import { createClient } from '../engine/client';
 import type { GameState } from '../engine/types';
 import type { GameData } from '../data/gameLoader';
@@ -49,14 +43,10 @@ function rejoinedSession(session: SavedSession, authority: SessionAuthority | nu
   return { ...session, ...(authority ?? {}), isHost: false };
 }
 
-/** One reconnect: guest rejoin attempts until the room answers, a local
- *  guest's promote deadline passes, or something cancels it. */
 interface ReconnectRun {
   session: SavedSession;
   isLocal: boolean;
-  /** A local guest keeps the game on screen instead of showing "reconnecting". */
   keepGameMounted: boolean;
-  /** Once past this time, a failed attempt promotes to host instead of retrying. */
   promoteAfter: number | null;
   cancelled: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -78,14 +68,11 @@ interface ConnectAttempt {
   kind: 'create' | 'join';
   options: SessionConnectOptions;
   textToSpeechEnabled: boolean;
-  /** A promoted local host keeps the game on screen while it re-hosts. */
   keepGameMounted: boolean;
   transport: SessionProvider;
   roomCode: number;
   roomAuthority: SessionAuthority | null;
-  /** The room answered, so the connect timeout no longer applies. */
   roomSettled: boolean;
-  /** The kept-mounted game got its first state, so failures stop abandoning it. */
   keptMountedGameUp: boolean;
   joinLobbyNotified: boolean;
   timeout: ReturnType<typeof setTimeout> | null;
@@ -138,7 +125,6 @@ export class SessionController {
     };
   };
 
-  /** Subscribe solely to state snapshots (compatible with React's useSyncExternalStore). */
   subscribeState = (listener: () => void): (() => void) => {
     this.stateListeners.add(listener);
     return () => {
@@ -515,8 +501,6 @@ export class SessionController {
       this.emitState();
     }
 
-    // Immediate promotion: skip creating a guest session that a 0ms timer would
-    // immediately tear down.
     if (shouldPromote && promoteDelayMs === 0) {
       this.promoteFromRun(run);
       return;
@@ -674,7 +658,6 @@ export class SessionController {
     this.clearWelcomeTimeout(run);
 
     const joinedSession = rejoinedSession(run.session, incomingAuthority);
-    // The first state update must arrive in time, or this attempt retries.
     run.timer = setTimeout(() => {
       run.timer = null;
       this.retryRejoin(attempt);
@@ -881,7 +864,6 @@ export class SessionController {
     this.clearAttemptTimeout(attempt);
   }
 
-  /** A failed join reports on the join screen; a failed create in the lobby. */
   private recordConnectFailure(attempt: ConnectAttempt, message: string): void {
     if (attempt.kind === 'join') {
       this.joinSearching = false;

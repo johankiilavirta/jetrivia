@@ -24,8 +24,6 @@ import { clueLineHeight, REVEAL_ANSWER_GAP } from '../../screens/clueTextFit';
 import { useClueTextFit } from '../../screens/useClueTextFit';
 import { splitPresenterClueText } from '../../screens/cluePresenter';
 
-/** Most of the card's bottom padding remains usable by the answer reveal.
- *  Keep a few pixels of safety inside the clipped card edge. */
 const CARD_VERTICAL_PADDING = 28;
 const REVEAL_BOTTOM_ALLOWANCE = CARD_VERTICAL_PADDING - 4;
 
@@ -102,7 +100,7 @@ export function ClueCardBody({
   useEffect(() => {
     if (reveal) {
       Animated.sequence([
-        Animated.delay(220), // wait for keyboard to fully slide down
+        Animated.delay(220),
         Animated.timing(revealAnim, {
           toValue: 1,
           duration: 250,
@@ -137,8 +135,6 @@ export function ClueCardBody({
       ]}
       onPress={onPress}
     >
-      {/* The FJ card zeroes its horizontal padding, so its header carries
-          its own during the wager phase. */}
       <Animated.View
         style={[
           styles.header,

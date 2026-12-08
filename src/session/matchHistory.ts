@@ -1,8 +1,3 @@
-/**
- * On-device match history, newest first. Records upsert by id, so undoing out
- * of GAME_OVER and finishing again replaces the entry instead of adding one.
- */
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GameData } from '../data/gameLoader';
 import type { SessionMode } from './sessionProvider';
@@ -19,7 +14,6 @@ export interface MatchPlayerResult {
   score: number;
   correct: number;
   incorrect: number;
-  /** Optional so records written by older app versions remain readable. */
   buzzCount?: number | undefined;
   firstBuzzCount?: number | undefined;
   reactionMsTotal?: number | undefined;
@@ -34,7 +28,6 @@ export interface MatchResult {
   matchInstanceId?: string;
   gameKey?: string;
   localPlayerName?: string;
-  /** Older records have no status and are completed by definition. */
   status?: 'ongoing' | 'completed';
   startedAt?: number;
   updatedAt?: number;

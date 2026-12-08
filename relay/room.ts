@@ -44,7 +44,7 @@ export class RoomServerTransport implements Transport {
 
   send(peerId: string, message: string): void {
     const player = this.room.players.find(p => p.peerId === peerId);
-    if (player && player.ws.readyState === 1 /* WebSocket.OPEN */) {
+    if (player && player.ws.readyState === 1) {
       player.ws.send(JSON.stringify({ type: 'message', from: 'server', payload: message }));
     }
   }

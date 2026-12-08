@@ -33,21 +33,13 @@ import {
   type VerticalClueGesture,
 } from './clueGestures';
 
-/** Downward drag (px) on the keyboard past which a release locks the answer. */
 const LOCK_THRESHOLD = 80;
-/** Downward velocity (px/ms) that commits even below LOCK_THRESHOLD. */
 const LOCK_VELOCITY = 0.5;
 
 const SHEET_MIN_HEIGHT_PCT = 0.3;
 
-/** The card's bottom margin above the player-bar strip, keeping it 10px clear
- *  of the judgement tab. The board matches the card's footprint. */
 export const CARD_BOTTOM_MARGIN = 44;
 
-/** The card's (and board's) side inset — a deliberate step in from the
- *  score bugs' 2% rails. Exported so the board matches the card's
- *  footprint; ExpandingClueOverlay's CARD_WIDTH_FRACTION must equal
- *  1 - 2 * this. */
 export const CARD_H_PAD = '5%';
 
 interface RevealInfo {
@@ -59,7 +51,6 @@ interface ClueScreenProps {
   isFinalWagerPhase?: boolean;
   canBuzz?: boolean | undefined;
   showKeyboard?: boolean | undefined;
-  /** Mount and measure the keyboard offscreen before buzzing becomes live. */
   prepareKeyboard?: boolean | undefined;
   contentVisible?: boolean | undefined;
   canJudge?: boolean | undefined;
@@ -149,10 +140,6 @@ export function ClueScreen({
     if (isFinalRound) setDismissed(true);
   }, [isFinalRound, isFinalWagerPhase]);
 
-  // The keyboard rises when this player buzzes and drops when their answer
-  // locks or the reveal arrives. It stays mounted (`kbMounted`) until the
-  // slide-out finishes, and one driver value `kb` (0 hidden, 1 shown) moves the
-  // panel and clue together, so a quick open/close just retargets it.
   const keyboardVisible = !!showKeyboard && !dismissed && !!onAnswerChange;
   useEffect(() => {
     if (!keyboardVisible) return;
@@ -165,10 +152,6 @@ export function ClueScreen({
     skipDrag.setValue(0);
   }, [keyboardVisible, skipDrag]);
   const [kbMounted, setKbMounted] = useState(false);
-  // The sheet's height: its measured layout once it has mounted, and the
-  // styled minimum before then. The keys stretch to fill the minimum, so
-  // the estimate is exact in practice — which matters for the final-wager
-  // category, anchored to the sheet's top edge before any keyboard exists.
   const minSheetHeight = Math.round(height * SHEET_MIN_HEIGHT_PCT) + keyboardBottomInset;
   const [measuredPanelHeight, setMeasuredPanelHeight] = useState<number | null>(null);
   const measuredPanelHeightRef = useRef<number | null>(null);
@@ -280,28 +263,15 @@ export function ClueScreen({
       inputRange: [0, 1],
       outputRange: [panelHeight, 0],
     });
-    // The sheet's true offset from fully-raised: the phase-driven slide plus
-    // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
-    // Everything that reacts to the keyboard (clue rise/scale, header fade,
-    // lights) keys off this instead of `kb` alone, so it tracks the sheet
-    // through a swipe-down too — including the drag-to-dismiss slide-out,
-    // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
-    // matters most on the final-wager screen, where dismissing the keyboard
-    // leaves you on the same card instead of changing phase.
+    // The sheet's offset from fully raised: its phase-driven slide plus any live
+    // drag. Everything keyboard-driven keys off this rather than `kb`, so it also
+    // follows a swipe-down, which matters on the Final Wager card, where
+    // dismissing the keyboard keeps you on the same screen.
     const offset = Animated.add(rise, kbDrag);
-    // At rest the light strip spans 96% of the clue card (see
-    // ActivationLights); the sheet is narrower, so the strip compresses
-    // horizontally in flight to land just inside the sheet's edges.
     const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
     const sheetWidth = width * SHEET_WIDTH_PCT;
     return {
       panelRise: rise,
-      // The clue glides up in lockstep so it re-centers in the visible card
-      // area left above the sheet, shrinking a touch. The card's bottom edge
-      // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
-      // the sheet's top sits panelHeight above it — half the difference
-      // recenters the text, plus half the header strip that fades out while
-      // typing (category and value give their space to the clue).
       clueRise: offset.interpolate({
         inputRange: [0, panelHeight],
         outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
@@ -317,10 +287,6 @@ export function ClueScreen({
         outputRange: [0, 1],
         extrapolate: 'clamp',
       }),
-      // The activation lights ride along: from their resting band just under
-      // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
-      // sheet, landing right under the typed answer. One instance the whole
-      // time, so the drain animation never restarts mid-flight.
       lightsRise: offset.interpolate({
         inputRange: [0, panelHeight],
         outputRange: [
@@ -436,8 +402,6 @@ export function ClueScreen({
         const gesture = verticalGestureRef.current;
         verticalGestureRef.current = null;
         if (gesture === 'keyboard-dismiss') {
-          // Project a short distance in the release direction so a quick,
-          // intentional flick can complete without requiring a long drag.
           const projectedDistance = g.dy + Math.max(0, g.vy) * 120;
           if (g.dy > LOCK_THRESHOLD || (g.dy > 24 && projectedDistance > LOCK_THRESHOLD && g.vy > LOCK_VELOCITY)) {
             finishDismiss();
@@ -506,9 +470,6 @@ export function ClueScreen({
 
   useClueKeyboardShortcuts(stateRef);
 
-  // Tap-to-buzz / tap-to-summon works anywhere on screen, not just on the
-  // card: the full-screen layer below catches taps outside the card, and
-  // the card's own Pressable handles the rest with the same logic.
   const handleTap = canBuzz
     ? onBuzz
     : onDismiss
@@ -645,8 +606,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginHorizontal: CARD_H_PAD,
     marginTop: '2%',
-    // The overlay fills the screen, so the card itself keeps the
-    // player-bar strip clear in addition to its own bottom margin.
     marginBottom: CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT,
   },
   skipIconWrap: {

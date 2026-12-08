@@ -186,8 +186,6 @@ export default function App() {
     };
   }, [controller, fadeToBlackAndHold, transitionAnim]);
 
-  // Keep the controller's default TTS setting in sync so host failovers
-  // triggered after a cold relaunch still honor the user's preference.
   useEffect(() => {
     controller.setTextToSpeechEnabled(textToSpeechEnabled);
   }, [controller, textToSpeechEnabled]);

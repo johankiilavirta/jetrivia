@@ -17,8 +17,6 @@ interface BoardCellProps {
   burned: boolean;
   disabled: boolean;
   onPress: (rect: CellRect) => void;
-  /** Reports this cell's window-space rect after layout so a clue selected
-   *  on the other phone can expand from the matching local board cell. */
   onRect?: ((rect: CellRect) => void) | undefined;
   empty?: boolean;
   onSkip?: (() => void) | undefined;
@@ -42,7 +40,6 @@ export function BoardCell({ value, valueFontSize, burned, disabled, onPress, onR
   const mountFlashDelay = useRef(flashDelay).current;
   const mountInFlashMode = useRef(mountFlashDelay != null && !dead).current;
   const inFlashMode = mountFlashDelay != null && !dead;
-  // 0 = dark/off, 1 = lit normal blue
   const flashAnim = useRef(new Animated.Value(0)).current;
   const [animDone, setAnimDone] = useState(false);
 

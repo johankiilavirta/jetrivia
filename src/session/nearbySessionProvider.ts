@@ -2,8 +2,6 @@ import NearbyNetwork from 'nearby-network';
 import { LocalSessionProvider, type LocalRole } from './localSessionProvider';
 import { NEARBY_ROOM_MAX, NEARBY_ROOM_MIN } from './roomCodes';
 
-/** Local play over Apple's MultipeerConnectivity (peer-to-peer Wi-Fi, local
- *  network, or Bluetooth, chosen by iOS). */
 export class NearbySessionProvider extends LocalSessionProvider {
   constructor(role: LocalRole) {
     super(role, {

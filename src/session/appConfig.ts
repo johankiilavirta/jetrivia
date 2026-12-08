@@ -40,8 +40,6 @@ export const ONLINE_PLAY_ENABLED =
   process.env.EXPO_PUBLIC_ENABLE_ONLINE === '1' ||
   extra?.enableOnline === true;
 
-// Session/snapshot persistence and auto-rejoin are disabled in dev
-// auto-start mode — the fixed DEV_ROOM flow owns the lifecycle there.
 export const PERSISTENCE_ENABLED = DEV_ROOM == null;
 
 export function randomPlayerName(): string {

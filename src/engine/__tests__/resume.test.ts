@@ -4,8 +4,6 @@ import { createInitialState, normalizeForResume } from '../reducer.js';
 import type { Transport } from '../transport.js';
 import type { GameState } from '../types.js';
 
-/** Minimal server-side transport that can connect peers with player names
- *  (MockTransport.link doesn't carry names) and records sends per peer. */
 class StubTransport implements Transport {
   sent: Record<string, string[]> = {};
   private connectCbs: ((peerId: string, playerName?: string) => void)[] = [];

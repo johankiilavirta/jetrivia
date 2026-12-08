@@ -114,10 +114,8 @@ function lookupFullGame(gameNumber: number): FullGameData | null {
 }
 
 export interface RelayServerOptions {
-  /** Specific port to bind (0 for ephemeral). Omit to honor PORT env or fall back across dev ports. */
   port?: number;
   emptyRoomGraceMs?: number;
-  /** Allow 1-player games. Defaults to RELAY_ALLOW_SOLO. */
   allowSolo?: boolean;
   quiet?: boolean;
 }
@@ -147,7 +145,6 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
 
   function generateRoomCode(): number {
     for (let i = 0; i < 100; i++) {
-      // 500–999 marks a relay room (see src/session/roomCodes.ts).
       const code = 500 + Math.floor(Math.random() * 500);
       if (!rooms.has(code)) return code;
     }

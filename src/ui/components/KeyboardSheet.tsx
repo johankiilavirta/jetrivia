@@ -175,7 +175,6 @@ interface KeyboardSheetProps {
   children: React.ReactNode;
 }
 
-/** Render last in the screen's root View, so the sheet draws above it. */
 export function KeyboardSheet({ controls, children }: KeyboardSheetProps) {
   const { visible, _render: r } = controls;
 

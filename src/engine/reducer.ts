@@ -130,8 +130,6 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
 
   if (getBuzz(state, action.playerId)) return state;
 
-  // Opening the answer keyboard is a stronger, newer signal than passing:
-  // withdraw this player's pass and let them answer normally.
   const passedPlayerIds = (state.passedPlayerIds ?? []).filter(
     id => id !== action.playerId,
   );
@@ -152,9 +150,6 @@ function handleBuzz(state: GameState, action: Extract<Action, { type: 'BUZZ' }>)
   };
   buzzes.splice(buzzPosition, 0, buzz);
 
-  // Buzz stats: total buzzes, first-in-the-window buzzes, and summed
-  // reaction time (server-stamped). `?? 0` covers players from states
-  // saved before these counters existed.
   const player = state.players[action.playerId]!;
   const updatedPlayer: Player = {
     ...player,
@@ -418,9 +413,6 @@ function handleJudgeAnswer(state: GameState, action: Extract<Action, { type: 'JU
 
 function handleTimeout(state: GameState): GameState {
   if (state.status === 'FINAL_WAGER' || state.status === 'FINAL_ANSWER') {
-    // Final uses one server-owned phase deadline. Expiry closes every
-    // unfinished input atomically; keyboard visibility is deliberately
-    // absent from this rule.
     return state.buzzes.reduce(
       (next, buzz) => buzz.locked
         ? next
@@ -470,7 +462,6 @@ function handleDismissClue(state: GameState): GameState {
   };
 }
 
-// Host/testing tool: burns any clue for both players, with no turn check.
 function handleSkipClue(state: GameState, action: Extract<Action, { type: 'SKIP_CLUE' }>): GameState {
   if (state.status === 'GAME_OVER') return state;
 

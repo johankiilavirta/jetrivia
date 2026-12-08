@@ -5,8 +5,6 @@ import { formatReactionTime } from './reactionTime';
 
 export const PLAYER_BAR_HEIGHT = 62;
 
-/** Fixed height of the score blocks, so overlays (the judgement tray) can
- *  sit exactly flush against their top edge. */
 export const PLAYER_BLOCK_HEIGHT = 44;
 
 export function sortLocalFirst(players: Player[], localPlayerId?: string): Player[] {

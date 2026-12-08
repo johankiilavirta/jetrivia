@@ -22,14 +22,12 @@ export interface GameServer {
 
 export interface ServerOptions {
   timer?: Timer;
-  /** Peer id of the room host. Only this peer may control clue narration. */
   hostPeerId?: string;
   narrationMaxMs?: number;
   narrationEnabled?: boolean;
   readingMs?: number;
   buzzerMs?: number;
   dismissMs?: number;
-  /** Fallback lock timeout when a restored answer has no known shared buzz-window start */
   answerMs?: number;
   totalClues?: number;
   round1ClueIds?: number[];
@@ -65,7 +63,7 @@ export function createServer(
     hostPeerId,
     narrationMaxMs = 60000,
     narrationEnabled: initialNarrationEnabled = false,
-    readingMs,          // undefined → dynamic per-clue computation
+    readingMs,
     buzzerMs = 20000,
     dismissMs = 5000,
     answerMs = 20000,
@@ -92,8 +90,6 @@ export function createServer(
   let narratedClueId: number | null = null;
   let narrationEnabled = initialNarrationEnabled;
   let buzzWindowOpenAt: number | null = null;
-  /** Wall-clock time just before the active clue was first broadcast. Used
-   *  only as a conservative fallback/upper bound for client elapsed times. */
   let clueWindowStartedAt: number | null = null;
   /** Latency-normalized elapsed time for each accepted buzz on this clue.
    *  Kept server-side so transport metadata never pollutes saved game state. */
@@ -150,8 +146,6 @@ export function createServer(
         break;
       case 'FINAL_WAGER':
       case 'FINAL_ANSWER':
-        // Final input is one shared phase, not a timer per keyboard/player.
-        // The reducer atomically locks every unfinished entry at the deadline.
         phaseTimerId = timer.set(() => fireTimerAction({ type: 'TIMEOUT' }), 30000);
         break;
       case 'CLUE_EXPIRED':
@@ -239,7 +233,6 @@ export function createServer(
     const players = server.history.current.players;
     const playerIds = Object.keys(players);
     
-    // Try to match by name first (even if already assigned to a stale peer)
     const byName = playerName
       ? playerIds.find(id => players[id]?.name === playerName)
       : undefined;
@@ -384,8 +377,6 @@ export function createServer(
 
     if (!CLIENT_ACTIONS.has(parsed.type)) return;
 
-    // A tap may only accelerate the dedicated three-second shared-skip
-    // reveal. Ordinary timeout reveals keep their existing server timer.
     if (
       parsed.type === 'DISMISS_CLUE' &&
       (

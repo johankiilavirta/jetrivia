@@ -5,7 +5,6 @@ import { reducer } from './reducer.js';
 export interface GameClient {
   state: GameState | null;
   playerId: string | null;
-  /** Local monotonic time when this device observed BUZZ_OPEN for the active clue. */
   buzzWindowReceivedAt: number | null;
 }
 
@@ -84,10 +83,6 @@ export function createClient(
       return;
     }
 
-    // Typing delta: the server sends one player's current answer text
-    // instead of a full snapshot. Applied through the same reducer as the
-    // server, so guards (status, locked buzz) match exactly; the clue id
-    // check drops any delta that outlived its clue.
     if (parsed.type === 'ANSWER_UPDATE' && parsed.playerId != null && parsed.text != null) {
       if (!client.state || client.state.activeClue?.id !== parsed.clueId) return;
       const next = reducer(client.state, {

@@ -1,6 +1,5 @@
 import type { Transport } from './transport.js';
 
-/** Synchronous in-memory link between the host phone's UI and its own server. */
 export class InProcessTransport implements Transport {
   private readonly peers = new Map<string, InProcessTransport>();
   private readonly connectCbs: ((peerId: string, playerName?: string) => void)[] = [];

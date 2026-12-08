@@ -14,10 +14,6 @@ interface BoardProps {
   onSelectClue?: ((clueId: number, rect: CellRect) => void) | undefined;
   onCellRect?: ((clueId: number, rect: CellRect) => void) | undefined;
   onSkipClue?: ((clueId: number) => void) | undefined;
-  /**
-   * Increments to 1 the first time Round Two starts, triggering the
-   * board-intro flash sequence. 0 (default) = no animation.
-   */
   boardAnimKey?: number | undefined;
   onReady?: (() => void) | undefined;
   categoryMaxFontSize?: number | undefined;
@@ -93,9 +89,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
   const baseValue = categories.find(c => c.clues.length > 0)?.clues[0]?.value ?? 200;
   const [boardSize, setBoardSize] = useState<{ w: number; h: number } | null>(null);
   const [probe, setProbe] = useState<{ w: number; h: number } | null>(null);
-  // Native fallback: measured single-word widths at PROBE_FONT. Explicit word
-  // measurements let us choose safe line breaks instead of splitting a long
-  // word when React Native lays out the final category text.
   const [wordProbes, setWordProbes] = useState<Record<string, number>>({});
   const [spaceProbe, setSpaceProbe] = useState<number | null>(null);
   const [, setFinalLayoutRevision] = useState(0);
@@ -156,10 +149,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
     valueFontSize = Math.max(8, Math.min(fByWidth, fByHeight) * VALUE_FILL);
   }
 
-  // Equal category text sizing: compute fits for every category, take the
-  // minimum font size, then re-fit each at that shared ceiling so line breaks
-  // are optimised for the final size. Mirrors the broadcast where all headers
-  // sit at the same visual weight.
   const categoryFits = useMemo(() => {
     if (!boardSize) return null;
     const cellW = (boardSize.w - (colCount - 1) * grid.lineWidth) / colCount;
@@ -295,8 +284,6 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         $1000
       </Text>
 
-      {/* Word probes: measure each token at PROBE_FONT so native layout can
-          choose explicit word boundaries for up to three lines. */}
       {Array.from(new Set(categories.flatMap(category => category.name.toUpperCase().split(/\s+/).filter(Boolean)))).map(word => (
         <Text
           key={`word-probe-${word}`}

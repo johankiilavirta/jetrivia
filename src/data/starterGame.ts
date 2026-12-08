@@ -13,7 +13,6 @@ function category(name: string, clues: readonly CluePair[], multiplier = 1): Cat
   };
 }
 
-/** Game 0 sits outside the 1…N range used by imported question files. */
 export const STARTER_GAME: GameData = {
   gameNumber: 0,
   airDate: 'BUILT-IN STARTER',

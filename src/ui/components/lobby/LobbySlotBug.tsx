@@ -10,7 +10,7 @@ export interface LobbyPlayer {
 
 export interface LobbySlotBugProps {
   player: LobbyPlayer | null;
-  slotIndex: number;       // 0 = host slot, 1 = guest slot
+  slotIndex: number;
   localIsHost: boolean;
   settingsOpen: boolean;
   onSettings: () => void;

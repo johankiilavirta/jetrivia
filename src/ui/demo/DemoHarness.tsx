@@ -142,9 +142,6 @@ export function DemoHarness({ initialScreen }: { initialScreen?: string } = {}) 
 
   return (
     <View style={styles.root}>
-      {/* The board stays mounted underneath the clue card so it never
-          re-measures: when the card unmounts, the fully drawn board is
-          already there (no blank-frame flicker on the transition back). */}
       <ChooseClueScreen
         state={state}
         localPlayerId={LOCAL_PLAYER_ID}

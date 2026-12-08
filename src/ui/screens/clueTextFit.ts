@@ -21,11 +21,6 @@ export function initialClueFontSearch(): ClueFontSearch {
   };
 }
 
-/**
- * Find the largest fitting integer font size with a bounded search. Long
- * presenter clues can need a large reduction; walking down one pixel per
- * native layout pass leaves oversized copy visible for several frames.
- */
 export function nextClueFontSearch(
   current: ClueFontSearch,
   renderedHeight: number,
@@ -95,10 +90,6 @@ export function nextClueFontSearch(
   };
 }
 
-/** The clue remains vertically centered while the answer appears below it,
- *  so the reveal needs matching clearance above and below that center line.
- *  The optional allowance exposes card padding below the measured body that
- *  the answer can safely occupy without crossing the clipped card edge. */
 export function clueHeightAvailableForReveal(
   bodyHeight: number,
   answerHeight: number,

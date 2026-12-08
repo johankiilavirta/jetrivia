@@ -2,9 +2,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, Text } from 'react-native';
 import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 
-/** Horizontal drag (px) past which a release commits the judgement. */
 const SWIPE_THRESHOLD = 110;
-/** Horizontal velocity (px/ms) that commits even below SWIPE_THRESHOLD. */
 const SWIPE_VELOCITY = 0.5;
 const VERDICT_HOLD_MS = 500;
 
@@ -52,8 +50,6 @@ export function useClueJudgeGesture({
       Animated.spring(pan, { toValue: 0, useNativeDriver: false }).start();
 
     return PanResponder.create({
-      // Claim the gesture only for clearly horizontal drags, so plain taps
-      // still reach the Pressable underneath.
       onMoveShouldSetPanResponder: (_e, g) =>
         Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderMove: Animated.event([null, { dx: pan }], {

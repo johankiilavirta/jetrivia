@@ -51,7 +51,6 @@ export class FakeSessionProvider implements SessionProvider {
     this.ready = new Promise<string>((resolve) => {
       this.resolveReady = resolve;
     });
-    // Resolve on microtask to mimic real provider startup.
     queueMicrotask(() => this.resolveReady(peerId));
   }
 

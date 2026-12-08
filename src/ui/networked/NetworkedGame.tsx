@@ -139,8 +139,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
       setIntroRound(1);
     }
   }, [animationsEnabled, boardData, gameState, introRound, isResume]);
-  // Latch to 1 the first time round 2 is reached — triggers the DJ board flash.
-  // If we connect directly into round 2, initialize to 1 so we skip the flash.
   const boardAnimKeyRef = useRef(0);
   const round1DoneInitially = useMemo(() => {
     const round1Board = boardData ? toBoardDefinition(boardData, 1) : demoBoard;
@@ -247,8 +245,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     recoveringLocally,
   ]);
 
-  // Reconcile the instant local card with the authoritative host selection.
-  // A rejected selection disappears instead of leaving a phantom clue open.
   useEffect(() => {
     if (!optimisticSelection) return;
     if (
@@ -326,12 +322,8 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
     displayedClue?.id === remoteAnimationClueId &&
     displayedClueRect == null;
 
-  // Final Wager spans three statuses but keeps its sentinel clue id (-1), so
-  // the black backdrop keys off the clue, not the status.
   const isFinalClue = displayedClue?.id === -1;
 
-  // Everyone's answer goes on the stand at once in Final Wager; normal
-  // play judges one buzzer at a time in buzz order.
   const stands =
     gameState.status === 'REVEAL'
       ? isFinalClue
@@ -493,8 +485,6 @@ export function NetworkedGame({ transport, serverPeerId, initialState, boardData
               answer={shownAnswer}
               onAnswerChange={handleAnswerChange}
               onLockAnswer={text => {
-                // Lock carries the full text; a pending trailing keystroke
-                // would arrive post-lock and be ignored anyway. Drop it.
                 cancelAnswerThrottle();
                 dispatch({ type: 'LOCK_ANSWER', playerId, answer: text });
               }}

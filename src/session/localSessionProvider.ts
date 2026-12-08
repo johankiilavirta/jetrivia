@@ -35,7 +35,6 @@ export interface LocalTransportConfig {
    *  service UUID); the Multipeer module's browse() takes no arguments, and
    *  Expo rejects calls with extra arguments. */
   browseByRoomCode: boolean;
-  /** Heartbeat cadence. Any gameplay traffic also refreshes liveness. */
   heartbeatMs: number;
   /** UI-only "peer looks gone" threshold (grays the player marker).
    *  Reconnect/promotion still waits for heartbeatTimeoutMs. */
@@ -349,7 +348,6 @@ export class LocalSessionProvider implements SessionProvider {
     } else {
       this.startAuthorityScan();
     }
-    // The local control callback synchronously installs createClient first.
     InProcessTransport.link(this.localServer, this.localEndpoint);
   }
 
@@ -358,8 +356,6 @@ export class LocalSessionProvider implements SessionProvider {
   send(peerId: string, message: string): void {
     if (this.role === 'host') {
       if (this.localEndpoint) this.localEndpoint.send(peerId, message);
-      // The lobby has no in-process game endpoint yet. Kicks and other
-      // lobby messages still need to use the native link directly.
       else if (this.native && this.remotePeerId === peerId) this.native.send(peerId, message);
     }
     else if (this.native && this.remotePeerId && peerId === SERVER_PEER_ID) this.native.send(this.remotePeerId, message);
@@ -522,9 +518,6 @@ export class LocalSessionProvider implements SessionProvider {
       this.stopAuthorityScan();
       this.startHeartbeat();
       if (this.phase === 'playing') {
-        // Guest rejoining mid-game (the host keeps advertising): skip the
-        // lobby and go straight to the game. The guest replies game-ready,
-        // which reattaches its seat by name below.
         if (this.remoteSupportsBoardPreload) {
           this.sendControl(peerId, {
             type: 'board-preload',
@@ -809,8 +802,6 @@ export class LocalSessionProvider implements SessionProvider {
       const silentMs = Date.now() - this.lastGuestSeenAt;
       if (silentMs >= this.config.heartbeatMissedMs && this.guestLivenessState === 'connected') {
         this.guestLivenessState = 'missed';
-        // Locally-emitted UI hint only: the host app grays the guest's
-        // marker right away, long before the death watchdog acts.
         this.emitControl({ type: 'guest-liveness', state: 'missed', ...this.authorityFields() });
       }
       if (silentMs < this.config.heartbeatTimeoutMs) return;

@@ -69,8 +69,6 @@ export function authorityFromMessage(msg: Record<string, unknown>): SessionAutho
     : null;
 }
 
-/** Narrow any object carrying an authority triple (e.g. a SavedSession)
- *  to just that triple, so extra fields never ride along on the wire. */
 export function pickAuthority(session: SessionAuthority): SessionAuthority {
   return { roomId: session.roomId, epoch: session.epoch, leaderId: session.leaderId };
 }

@@ -4,9 +4,6 @@ import { createInitialState } from '../reducer.js';
 import { createServer, type Timer } from '../server.js';
 import type { GameState } from '../types.js';
 
-/** Multi-slot timer mock: the server keeps a window timer and one lock
- *  timer per buzzer pending at once. Timers are tracked in arming
- *  order; fire(i) runs and removes the i-th pending timer. */
 function createMockTimer() {
   let nextId = 1;
   const pending = new Map<number, { cb: () => void; ms: number }>();
@@ -827,8 +824,6 @@ describe('GameServer buzz reaction time', () => {
     now = 105_000;
     fire();
 
-    // Alice (host) taps 108ms after BUZZ_OPEN. Bob (remote) taps 74ms after
-    // his device received BUZZ_OPEN, but network RTT makes his packet land at +194ms.
     now = 105_108;
     p1.send('host', JSON.stringify({ type: 'BUZZ', buzzReactionMs: 108 }));
     now = 105_194;
@@ -889,8 +884,6 @@ describe('GameServer buzz reaction time', () => {
     now = 105_000;
     fire();
 
-    // Alice's loopback message reaches the server first, but her device took
-    // 25ms longer from receiving the clue to tapping than Bob's did.
     now = 105_100;
     p1.send('host', JSON.stringify({ type: 'BUZZ', buzzElapsedMs: 5100 }));
     now = 105_350;

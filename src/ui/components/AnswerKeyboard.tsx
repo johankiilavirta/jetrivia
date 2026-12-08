@@ -2,8 +2,6 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, type as typeTokens } from '../theme/tokens';
 
-/** In-app keyboard, so the iOS system keyboard never appears. */
-
 const LETTER_ROWS = [
   ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
   ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],

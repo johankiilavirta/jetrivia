@@ -211,7 +211,6 @@ async function indexQuestionFile(file: File): Promise<QuestionFileEntry[]> {
         objectPartStart = 0;
       }
       absoluteOffset += chunk.length;
-      // Let React Native paint the loading state while a large archive indexes.
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   } finally {
@@ -273,7 +272,6 @@ async function buildChronologicalLibrary(
       writer.writeBytes(bytes);
       entries.push({ gameNumber, airDate: game.airDate, offset, length: bytes.length });
 
-      // Let React Native paint progress while many seasons are merged.
       if (index % 25 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
     writer.writeBytes(encoder.encode(']'));

@@ -44,7 +44,6 @@ export function useBuzzAndAnswer({
   const previousStatusRef = useRef<GameStatus | null>(null);
   const buzzWindowDeadlineRef = useRef<number | null>(null);
 
-  // Update deadlines synchronously when the phase changes so we never render with a stale clock.
   if (gameState && gameState.status !== previousStatusRef.current) {
     if (gameState.status === 'BUZZ_OPEN') {
       buzzWindowDeadlineRef.current = Date.now() + BUZZ_OPEN_MS;
@@ -170,8 +169,6 @@ export function useBuzzAndAnswer({
       ),
     );
 
-  // Stable identity so the memoized ActivationLights can skip re-rendering
-  // its 171 lamps on renders that don't change the timer window.
   const lights = useMemo<ActivationLightsWindow | null>(() => {
     const show =
       gameState?.status === 'BUZZ_OPEN' ||
@@ -191,10 +188,6 @@ export function useBuzzAndAnswer({
   // sees. Once the buzz locks or the clue changes, the echo is ignored and
   // the server's answer shows.
   const [localEcho, setLocalEcho] = useState<{ clueId: number; text: string } | null>(null);
-  // Keystrokes go out through a throttle (leading + trailing, full text
-  // each time) so slow transports aren't flooded with per-key SET_ANSWERs.
-  // The refs keep the throttle's send closure current without recreating
-  // it (which would drop pending trailing text).
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
   const playerIdRef = useRef(playerId);

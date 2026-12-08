@@ -51,8 +51,6 @@ export function JoinGameScreen(props: JoinGameScreenProps) {
   const contentOpacity = useRef(new Animated.Value(0)).current;
   const clueTextOpacity = useRef(new Animated.Value(1)).current;
   const pageX = useRef(new Animated.Value(0)).current;
-  // Flipped to 0 the instant a committed swipe fires so chevrons vanish
-  // immediately rather than staying lit through the slide-out animation.
   const chevronVisible = useRef(new Animated.Value(1)).current;
   const exitDragRef = useRef(0);
   const exitDirectionRef = useRef<-1 | 1 | null>(null);

@@ -74,9 +74,6 @@ export function useLobbyGameInfo({
   }
   const fallbackGameId = fallbackGameIdRef.current;
 
-  // Resolve the random choice once for the host. Keeping it in the shared
-  // gameId state makes the number visible in settings and ensures START uses
-  // the same game that the lobby preview loaded.
   useEffect(() => {
     if (!isHost || gameId || randomGameAssignedRef.current) return;
     randomGameAssignedRef.current = true;

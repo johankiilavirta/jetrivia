@@ -75,8 +75,6 @@ export function ClueAnswerSheet({
   const inputRef = useRef({ answer, onAnswerChange, keyboardType, maxInputValue });
   inputRef.current = { answer, onAnswerChange, keyboardType, maxInputValue };
 
-  // Stable key callbacks (latest-ref pattern), so the memoized AnswerKeyboard's
-  // 30 keys never re-render while typing.
   const insertChar = useCallback((ch: string) => {
     const s = inputRef.current;
     let next = (s.answer ?? '') + ch;

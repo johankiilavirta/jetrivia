@@ -16,7 +16,6 @@ export interface Player {
   correct: number;
   incorrect: number;
   scoreHistory: number[];
-  /** Buzz stats (optional: absent on states saved before they existed). */
   buzzCount?: number;
   firstBuzzCount?: number;
   reactionMsTotal?: number;
@@ -28,7 +27,6 @@ export interface ActiveClue {
   text: string;
   answer: string;
   value: number;
-  /** Which players have already been retired from judging on this clue. */
   failedPlayerIds: string[];
   /** Players explicitly judged wrong (as opposed to skipped with no penalty). */
   wrongPlayerIds?: string[];
@@ -45,7 +43,6 @@ export interface Buzz {
 export interface GameState {
   status: GameStatus;
   players: Record<string, Player>;
-  /** Who picks the next clue (null = anyone can pick first clue) */
   currentTurnPlayerId: string | null;
   clueSelectPlayerId: string | null;
   activeClue: ActiveClue | null;
@@ -78,11 +75,8 @@ export interface BuzzAction {
   /** Latency-normalized time from the buzz window opening to this buzz,
    *  stamped by the server (client-sent values are always overwritten). */
   reactionMs?: number;
-  /** Server-only insertion point after latency-normalized ordering.
-   *  Client-sent values are always overwritten. */
   buzzPosition?: number;
   earlyAttempt?: boolean;
-  /** Server-only marker copied onto the accepted buzz. */
   earlyBuzz?: boolean;
 }
 
