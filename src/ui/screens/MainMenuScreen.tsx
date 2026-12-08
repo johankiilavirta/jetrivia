@@ -207,7 +207,11 @@ export function MainMenuScreen(props: MainMenuScreenProps) {
       </ScrollView>
 
       {showSettings && (
-        <SettingsOverlay onClosed={handleSettingsClosed} onCloseStart={closeSheet}>
+        <SettingsOverlay
+          editing={activeField !== null}
+          onClosed={handleSettingsClosed}
+          onCloseStart={closeSheet}
+        >
         <View style={styles.settingsContent}>
           <Text style={styles.settingsTitle}>SETTINGS</Text>
 

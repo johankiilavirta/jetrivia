@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
+import { clampConnectionMode, isConnectionModeAvailable } from '../connectionModes';
 import {
   MAX_PLAYER_NAME_LENGTH,
   ONLINE_PLAY_ENABLED,
@@ -55,10 +57,12 @@ export interface UseAppPreferencesOptions {
   onQuestionLibraryImported?: () => void;
 }
 
+const IS_WEB = Platform.OS === 'web';
+
 export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppPreferences {
   const [playerName, setPlayerNameState] = useState('');
   const [connectionMode, setConnectionModeState] = useState<PreferredConnectionMode>(
-    ONLINE_PLAY_ENABLED ? 'online' : 'bluetooth',
+    IS_WEB || ONLINE_PLAY_ENABLED ? 'online' : 'bluetooth',
   );
   const [relayHost, setRelayHost] = useState(relayHostFromConfig);
   const [relayPort, setRelayPort] = useState('8787');
@@ -81,7 +85,7 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
   }, []);
 
   const setConnectionMode = useCallback((mode: PreferredConnectionMode) => {
-    const allowedMode = mode === 'online' && !ONLINE_PLAY_ENABLED ? 'bluetooth' : mode;
+    const allowedMode = clampConnectionMode(mode, ONLINE_PLAY_ENABLED, IS_WEB);
     setConnectionModeState(allowedMode);
     if (PERSISTENCE_ENABLED) void savePreferredConnectionMode(allowedMode);
   }, []);
@@ -137,7 +141,7 @@ export function useAppPreferencesState(options?: UseAppPreferencesOptions): AppP
         void savePlayerName(fallbackName);
       }
       setQuestionLibrary(library);
-      if (preferredMode && (ONLINE_PLAY_ENABLED || preferredMode !== 'online')) {
+      if (preferredMode && isConnectionModeAvailable(preferredMode, ONLINE_PLAY_ENABLED, IS_WEB)) {
         setConnectionModeState(preferredMode);
       }
       // Do not let a slow storage read overwrite a toggle made while startup

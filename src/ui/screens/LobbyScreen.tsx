@@ -9,6 +9,7 @@ import {
 import type { GameData } from '../../data/gameLoader';
 import type { SessionMode } from '../../session/sessionProvider';
 import { nextConnectionMode } from '../connectionModes';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { useAppPreferences } from '../preferences/AppPreferencesContext';
 import { colors, type as typeTokens } from '../theme/tokens';
 import { ConnectionModeButton } from '../components/lobby/ConnectionModeButton';
@@ -143,8 +144,8 @@ export function LobbyScreen(props: LobbyScreenProps) {
     }).start();
   }, [pageX, startDragY]);
 
-  const leaveLobby = useCallback((_direction: -1 | 1) => {
-    if (leavingRef.current) return;
+  const leaveLobby = useCallback(() => {
+    if (leavingRef.current || startRequestedRef.current) return;
     leavingRef.current = true;
     onLeave();
   }, [onLeave]);
@@ -157,6 +158,13 @@ export function LobbyScreen(props: LobbyScreenProps) {
       startRequestedRef.current = false;
     }, 1000);
   }, [canStart, onStart]);
+
+  useWebNavigationKeys(showAdvanced || props.fadeOut ? null : {
+    left: leaveLobby,
+    right: leaveLobby,
+    up: canStart ? requestStart : null,
+    enter: canStart ? requestStart : null,
+  });
 
   const lobbyPanResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) => {
@@ -208,7 +216,7 @@ export function LobbyScreen(props: LobbyScreenProps) {
             Math.abs(gesture.vx) >= EXIT_COMMIT_VELOCITY
           );
         if (committed) {
-          leaveLobby(dragXRef.current < 0 ? -1 : 1);
+          leaveLobby();
           return;
         }
       } else if (gestureAxisRef.current === 'vertical') {

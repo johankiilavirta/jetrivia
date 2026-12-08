@@ -12,8 +12,27 @@ export const ROOM_NAMES: Record<SessionMode, string> = {
   online: 'ONLINE',
 };
 
-export function hostableConnectionModes(onlineEnabled: boolean): SessionMode[] {
+export function hostableConnectionModes(onlineEnabled: boolean, isWeb = false): SessionMode[] {
+  if (isWeb) return onlineEnabled ? ['online'] : [];
   return onlineEnabled ? ['bluetooth', 'nearby', 'online'] : ['bluetooth', 'nearby'];
+}
+
+export function isConnectionModeAvailable(
+  mode: SessionMode,
+  onlineEnabled: boolean,
+  isWeb = false,
+): boolean {
+  if (mode === 'online') return onlineEnabled;
+  return !isWeb;
+}
+
+export function clampConnectionMode(
+  mode: SessionMode,
+  onlineEnabled: boolean,
+  isWeb = false,
+): SessionMode {
+  if (isConnectionModeAvailable(mode, onlineEnabled, isWeb)) return mode;
+  return isWeb || onlineEnabled ? 'online' : 'bluetooth';
 }
 
 export function nextConnectionMode(current: SessionMode, modes: readonly SessionMode[]): SessionMode {

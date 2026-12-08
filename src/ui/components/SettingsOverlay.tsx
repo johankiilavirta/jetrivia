@@ -17,6 +17,7 @@ import {
   type PanResponderGestureState,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { colors } from '../theme/tokens';
 
 const DISMISS_DISTANCE_PX = 60;
@@ -27,6 +28,7 @@ export interface SettingsOverlayHandle {
 }
 
 interface SettingsOverlayProps {
+  editing?: boolean;
   onClosed: () => void;
   onCloseStart?: (() => void) | undefined;
   /** Return false while a downward swipe should not dismiss, such as when
@@ -45,8 +47,10 @@ interface SettingsOverlayProps {
 type Axis = 'horizontal' | 'vertical';
 
 export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlayProps>(
-  function SettingsOverlay({ onClosed, onCloseStart, canSwipeDown, claimSwipes, children, outside }, ref) {
+  function SettingsOverlay({ onClosed, onCloseStart, canSwipeDown, claimSwipes, editing, children, outside }, ref) {
     const { height } = useWindowDimensions();
+    // Captured at mount so a later height change does not replay the open animation.
+    const mountHeight = useRef(height).current;
     const gradientH = useRef(new Animated.Value(0)).current;
     const contentOpacity = useRef(new Animated.Value(0)).current;
     const dragX = useRef(new Animated.Value(0)).current;
@@ -64,7 +68,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     useEffect(() => {
       const frame = requestAnimationFrame(() => {
         Animated.timing(gradientH, {
-          toValue: height,
+          toValue: mountHeight,
           duration: 380,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: false,
@@ -79,9 +83,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         });
       });
       return () => cancelAnimationFrame(frame);
-      // Opens once per mount; a later height change must not replay it.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [contentOpacity, gradientH, mountHeight]);
 
     const close = useCallback(() => {
       if (closingRef.current) return;
@@ -106,6 +108,15 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       });
     }, [contentOpacity, gradientH]);
 
+    useWebNavigationKeys(editing ? null : {
+      left: close,
+      right: close,
+      down: () => {
+        if (!(canSwipeDownRef.current?.() ?? true)) return false;
+        close();
+      },
+      escape: close,
+    });
     useImperativeHandle(ref, () => ({ close }), [close]);
 
     const panResponder = useMemo(() => {

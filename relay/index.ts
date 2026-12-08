@@ -15,6 +15,7 @@ const DEFAULT_EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
 // Clients route codes by range (src/session/roomCodes.ts).
 const RELAY_ROOM_MIN = 500;
 const RELAY_ROOM_MAX = 999;
+const DEFAULT_MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 
 const DATA_DIR = path.resolve('data/seasons');
 let _gameIndex: GameIndex | null = null;
@@ -119,6 +120,7 @@ function lookupFullGame(gameNumber: number): FullGameData | null {
 export interface RelayServerOptions {
   port?: number;
   emptyRoomGraceMs?: number;
+  maxPayloadBytes?: number;
   allowSolo?: boolean;
   quiet?: boolean;
 }
@@ -139,6 +141,7 @@ function relaySend(ws: WebSocket, msg: object): void {
 
 export function createRelayServer(options: RelayServerOptions = {}): Promise<RelayServerHandle> {
   const emptyRoomGraceMs = options.emptyRoomGraceMs ?? DEFAULT_EMPTY_ROOM_GRACE_MS;
+  const maxPayload = options.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
   const allowSolo = options.allowSolo ?? Boolean(process.env.RELAY_ALLOW_SOLO);
   const log = options.quiet ? () => {} : (...args: unknown[]) => console.log(...args);
 
@@ -146,12 +149,15 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
   const peerToRoom = new Map<string, number>();
   const peerToWs = new Map<string, WebSocket>();
 
-  function generateRoomCode(): number {
+  function generateRoomCode(): number | null {
     for (let i = 0; i < 100; i++) {
       const code = RELAY_ROOM_MIN + Math.floor(Math.random() * (RELAY_ROOM_MAX - RELAY_ROOM_MIN + 1));
       if (!rooms.has(code)) return code;
     }
-    throw new Error('No room codes available');
+    for (let code = 500; code <= 999; code++) {
+      if (!rooms.has(code)) return code;
+    }
+    return null;
   }
 
   function broadcastLobbyUpdate(room: Room): void {
@@ -254,7 +260,7 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
         res.end();
       });
 
-      const wss = new WebSocketServer({ server: httpServer });
+      const wss = new WebSocketServer({ server: httpServer, maxPayload });
 
       // ws re-emits server errors (e.g. EADDRINUSE) on the WebSocketServer;
       // without a listener that throws and kills the process before the
@@ -300,10 +306,15 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
 
           switch (msg.type) {
             case 'create-room': {
+              if (peerToRoom.has(peerId)) removeFromRoom(peerId);
               const requested = msg.roomCode != null ? Number(msg.roomCode) : null;
               const code = requested != null && requested >= 500 && requested <= 999 && !rooms.has(requested)
                 ? requested
                 : generateRoomCode();
+              if (code == null) {
+                relaySend(ws, { type: 'room-error', message: 'Relay is full — try again shortly' });
+                return;
+              }
               const room: Room = {
                 code,
                 hostPeerId: peerId,
@@ -328,11 +339,14 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
 
             case 'join-room': {
               const code = Number(msg.roomCode);
+              const existingCode = peerToRoom.get(peerId);
+              if (existingCode != null && existingCode !== code) removeFromRoom(peerId);
               const room = rooms.get(code);
               if (!room) {
                 relaySend(ws, { type: 'room-error', message: 'Room not found' });
                 return;
               }
+              if (room.players.some(p => p.peerId === peerId)) return;
               if (room.players.length >= 2) {
                 relaySend(ws, { type: 'room-error', message: 'Room is full' });
                 return;

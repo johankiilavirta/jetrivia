@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CONNECTION_NAMES, ROOM_NAMES, hostableConnectionModes, nextConnectionMode } from '../connectionModes';
+import {
+  CONNECTION_NAMES,
+  ROOM_NAMES,
+  clampConnectionMode,
+  hostableConnectionModes,
+  isConnectionModeAvailable,
+  nextConnectionMode,
+} from '../connectionModes';
 
 describe('connection modes', () => {
   it('offers online only when the build enables it', () => {
     expect(hostableConnectionModes(false)).toEqual(['bluetooth', 'nearby']);
     expect(hostableConnectionModes(true)).toEqual(['bluetooth', 'nearby', 'online']);
+  });
+
+  it('never offers native Bluetooth or Wi-Fi modes on web', () => {
+    expect(hostableConnectionModes(true, true)).toEqual(['online']);
+    expect(hostableConnectionModes(false, true)).toEqual([]);
+    expect(isConnectionModeAvailable('bluetooth', true, true)).toBe(false);
+    expect(isConnectionModeAvailable('nearby', true, true)).toBe(false);
+    expect(isConnectionModeAvailable('online', true, true)).toBe(true);
+    expect(clampConnectionMode('bluetooth', true, true)).toBe('online');
+    expect(clampConnectionMode('nearby', true, true)).toBe('online');
+    expect(clampConnectionMode('online', false, false)).toBe('bluetooth');
   });
 
   it('cycles through the offered modes and wraps around', () => {

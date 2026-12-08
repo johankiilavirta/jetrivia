@@ -4,8 +4,11 @@ export interface ClueKeyboardState {
   canBuzz: boolean | undefined;
   onBuzz: (() => void) | undefined;
   onLockAnswer: ((answer: string) => void) | undefined;
+  onUnlockAnswer?: (() => void) | undefined;
+  onDismiss?: (() => void) | undefined;
   answer: string | undefined;
   showKeyboard: boolean | undefined;
+  keyboardType?: 'text' | 'number' | undefined;
   onAnswerChange: ((text: string) => void) | undefined;
   dismissed: boolean;
   onSkip: (() => void) | undefined;
@@ -17,31 +20,98 @@ export interface ClueKeyboardState {
 
 export interface KeyEventLike {
   key: string;
+  defaultPrevented?: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  target?: EventTarget | null;
   preventDefault: () => void;
 }
 
+const EDITABLE_SELECTOR = 'input, textarea, select, [role="slider"]';
+
+function isEditableTarget(target: EventTarget | null | undefined): boolean {
+  return (
+    typeof HTMLElement !== 'undefined' &&
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.closest(EDITABLE_SELECTOR) !== null)
+  );
+}
 export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
-  if ((e.key === 'p' || e.key === 'P') && s.onSkip) {
-    e.preventDefault();
-    s.onSkip();
+  if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (isEditableTarget(e.target)) return;
+
+  if ((e.key === 'p' || e.key === 'P') && !s.keyboardVisible && s.onSkip) {
+    if (!e.repeat) {
+      e.preventDefault();
+      s.onSkip();
+    }
     return;
   }
-  if (s.canBuzz && s.onBuzz && e.key === ' ') {
-    e.preventDefault();
-    s.onBuzz();
+
+  if (e.key === 'ArrowUp') {
+    if (e.repeat) return;
+    if (s.canBuzz && s.onBuzz) {
+      e.preventDefault();
+      s.onBuzz();
+    } else if (s.showKeyboard && s.onAnswerChange && s.dismissed) {
+      e.preventDefault();
+      s.setDismissed(false);
+    } else if (s.onUnlockAnswer) {
+      e.preventDefault();
+      s.onUnlockAnswer();
+    }
     return;
   }
-  if (s.onLockAnswer && s.answer && e.key === 'Enter') {
-    s.onLockAnswer(s.answer);
+
+  if (e.key === ' ') {
+    if (s.canBuzz && s.onBuzz) {
+      if (!e.repeat) {
+        e.preventDefault();
+        s.onBuzz();
+      }
+      return;
+    }
+    if (s.onDismiss) {
+      if (!e.repeat) {
+        e.preventDefault();
+        s.onDismiss();
+      }
+      return;
+    }
+    if (s.showKeyboard && s.onAnswerChange && s.dismissed) {
+      if (!e.repeat) {
+        e.preventDefault();
+        s.setDismissed(false);
+      }
+      return;
+    }
+    if (s.onUnlockAnswer) {
+      if (!e.repeat) {
+        e.preventDefault();
+        s.onUnlockAnswer();
+      }
+      return;
+    }
+  }
+
+  if (e.key === 'Enter') {
+    if (e.repeat) return;
+    if (s.onLockAnswer && s.answer) {
+      e.preventDefault();
+      s.onLockAnswer(s.answer);
+    } else if (s.onDismiss) {
+      e.preventDefault();
+      s.onDismiss();
+    }
     return;
   }
-  if (e.key === 'ArrowDown' && !s.keyboardVisible && s.canPass) {
-    e.preventDefault();
-    s.onPass?.();
-    return;
-  }
-  if (s.showKeyboard && s.onAnswerChange) {
-    if (e.key === 'ArrowDown' && s.keyboardVisible) {
+
+  if (e.key === 'ArrowDown') {
+    if (e.repeat) return;
+    if (s.showKeyboard && s.onAnswerChange && s.keyboardVisible) {
       e.preventDefault();
       if (s.onLockAnswer && s.answer) {
         s.onLockAnswer(s.answer);
@@ -50,17 +120,39 @@ export function handleClueKeyDown(e: KeyEventLike, s: ClueKeyboardState): void {
       }
       return;
     }
-    if (e.key === 'ArrowUp' && s.dismissed) {
+    if (!s.keyboardVisible && s.canPass) {
       e.preventDefault();
-      s.setDismissed(false);
+      s.onPass?.();
       return;
     }
+    if (!s.keyboardVisible && s.onDismiss) {
+      e.preventDefault();
+      s.onDismiss();
+      return;
+    }
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (!e.repeat && s.showKeyboard && s.onAnswerChange && s.keyboardVisible && !s.answer) {
+      e.preventDefault();
+      s.setDismissed(true);
+    }
+    return;
+  }
+
+  if (s.showKeyboard && s.onAnswerChange) {
     if (e.key === 'Backspace') {
       e.preventDefault();
       s.onAnswerChange((s.answer ?? '').slice(0, -1));
       return;
     }
-    if (e.key.length === 1 && /[a-zA-Z0-9 ',.!?-]/.test(e.key)) {
+    const allowedChar = s.keyboardType === 'number'
+      ? /^[0-9]$/
+      : /^[a-zA-Z0-9 ',.!?-]$/;
+    if (e.key.length === 1 && allowedChar.test(e.key)) {
+      if (e.key === ' ') e.preventDefault();
+      if (s.dismissed) s.setDismissed(false);
       s.onAnswerChange((s.answer ?? '') + e.key.toUpperCase());
     }
   }

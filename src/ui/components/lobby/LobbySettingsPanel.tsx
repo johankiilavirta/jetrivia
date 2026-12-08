@@ -262,6 +262,7 @@ export const LobbySettingsPanel = forwardRef<LobbySettingsPanelHandle, LobbySett
 
     return (
       <SettingsOverlay
+        editing={sheetVisible}
         ref={overlayRef}
         onClosed={onClose}
         onCloseStart={closeSheet}

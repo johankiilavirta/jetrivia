@@ -24,6 +24,10 @@
   },
   "keywords": [],
   "author": "Johan Kiilavirta",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/johankiilavirta/jeopardy.git"
+  },
   "private": true,
   "dependencies": {
     "@expo-google-fonts/anton": "^0.4.2",

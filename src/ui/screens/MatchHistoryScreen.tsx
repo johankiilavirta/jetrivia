@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { isOngoingMatch, matchBelongsToPlayer, type MatchResult } from '../../session/matchHistory';
+import { useWebNavigationKeys } from '../hooks/useWebNavigationKeys';
 import { Board } from '../components/Board';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { ScoreChart } from '../components/ScoreChart';
@@ -204,6 +205,25 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       };
     }),
   }), [dateColumns]);
+  const leavingRef = useRef(false);
+  const leaveHistory = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    onBack();
+  }, [onBack]);
+  const handleBackKey = useCallback(() => {
+    if (selectedMatch) {
+      setSelectedMatch(null);
+      return;
+    }
+    leaveHistory();
+  }, [leaveHistory, selectedMatch]);
+  useWebNavigationKeys({
+    left: handleBackKey,
+    right: handleBackKey,
+    escape: handleBackKey,
+  });
+
   const exitResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
       Math.abs(gesture.dx) > 15 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 2,
@@ -226,7 +246,7 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       if (direction && (exitDragRef.current >= EXIT_DISTANCE || (exitDragRef.current >= 40 && velocityCommitted))) {
         chevronVisible.setValue(0);
         pageX.setValue(0);
-        onBack();
+        leaveHistory();
         return;
       }
       exitDragRef.current = 0;
@@ -238,7 +258,7 @@ export function MatchHistoryScreen({ matches, playerName, historyReady, onBack, 
       exitDirectionRef.current = null;
       Animated.spring(pageX, { toValue: 0, speed: 14, bounciness: 4, useNativeDriver: true }).start();
     },
-  }), [chevronVisible, onBack, pageX]);
+  }), [chevronVisible, leaveHistory, pageX]);
 
   if (selectedMatch) {
     const sorted = [...selectedMatch.players].sort((a, b) => b.score - a.score);
