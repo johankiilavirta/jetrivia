@@ -19,8 +19,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../theme/tokens';
 
-const DISMISS_DISTANCE = 60;
-const DISMISS_VELOCITY = 0.7;
+const DISMISS_DISTANCE_PX = 60;
+const DISMISS_VELOCITY_PX_PER_MS = 0.7;
 
 export interface SettingsOverlayHandle {
   close: () => void;
@@ -144,9 +144,9 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
         onPanResponderRelease: (_e, g) => {
           const committed =
             (axisRef.current === 'horizontal' &&
-              (Math.abs(g.dx) > DISMISS_DISTANCE || Math.abs(g.vx) > DISMISS_VELOCITY)) ||
+              (Math.abs(g.dx) > DISMISS_DISTANCE_PX || Math.abs(g.vx) > DISMISS_VELOCITY_PX_PER_MS)) ||
             (axisRef.current === 'vertical' &&
-              (g.dy > DISMISS_DISTANCE || g.vy > DISMISS_VELOCITY));
+              (g.dy > DISMISS_DISTANCE_PX || g.vy > DISMISS_VELOCITY_PX_PER_MS));
           reset();
           if (committed) close();
         },
@@ -155,12 +155,12 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     }, [claimSwipes, close, dragX, dragY]);
 
     const chevrons = useMemo(() => ({
-      leftOpacity: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' }),
-      leftTransX: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE, 0], outputRange: [0, 68], extrapolate: 'clamp' }),
-      rightOpacity: dragX.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
-      rightTransX: dragX.interpolate({ inputRange: [0, DISMISS_DISTANCE], outputRange: [-68, 0], extrapolate: 'clamp' }),
-      downOpacity: dragY.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
-      downTransY: dragY.interpolate({ inputRange: [0, DISMISS_DISTANCE], outputRange: [-68, 0], extrapolate: 'clamp' }),
+      leftOpacity: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE_PX, -20, 0], outputRange: [1, 0.4, 0], extrapolate: 'clamp' }),
+      leftTransX: dragX.interpolate({ inputRange: [-DISMISS_DISTANCE_PX, 0], outputRange: [0, 68], extrapolate: 'clamp' }),
+      rightOpacity: dragX.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE_PX], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
+      rightTransX: dragX.interpolate({ inputRange: [0, DISMISS_DISTANCE_PX], outputRange: [-68, 0], extrapolate: 'clamp' }),
+      downOpacity: dragY.interpolate({ inputRange: [0, 20, DISMISS_DISTANCE_PX], outputRange: [0, 0.4, 1], extrapolate: 'clamp' }),
+      downTransY: dragY.interpolate({ inputRange: [0, DISMISS_DISTANCE_PX], outputRange: [-68, 0], extrapolate: 'clamp' }),
     }), [dragX, dragY]);
 
     return (

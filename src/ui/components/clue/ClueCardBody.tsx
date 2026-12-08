@@ -23,6 +23,7 @@ import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 import { clueLineHeight, REVEAL_ANSWER_GAP } from '../../screens/clueTextFit';
 import { useClueTextFit } from '../../screens/useClueTextFit';
 import { splitPresenterClueText } from '../../screens/cluePresenter';
+import { KEYBOARD_EXIT_MS } from './layout';
 
 const CARD_VERTICAL_PADDING = 28;
 const REVEAL_BOTTOM_ALLOWANCE = CARD_VERTICAL_PADDING - 4;
@@ -100,7 +101,7 @@ export function ClueCardBody({
   useEffect(() => {
     if (reveal) {
       Animated.sequence([
-        Animated.delay(220),
+        Animated.delay(KEYBOARD_EXIT_MS),
         Animated.timing(revealAnim, {
           toValue: 1,
           duration: 250,

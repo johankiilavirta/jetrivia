@@ -10,6 +10,8 @@ const MAX_FILE_BYTES = 250 * 1024 * 1024;
 const READ_CHUNK_BYTES = 256 * 1024;
 const MAX_GAME_BYTES = 512 * 1024;
 
+const yieldToUi = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
 interface QuestionFileEntry {
   gameNumber: number;
   airDate: string;
@@ -211,7 +213,7 @@ async function indexQuestionFile(file: File): Promise<QuestionFileEntry[]> {
         objectPartStart = 0;
       }
       absoluteOffset += chunk.length;
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      await yieldToUi();
     }
   } finally {
     handle.close();
@@ -272,7 +274,7 @@ async function buildChronologicalLibrary(
       writer.writeBytes(bytes);
       entries.push({ gameNumber, airDate: game.airDate, offset, length: bytes.length });
 
-      if (index % 25 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (index % 25 === 0) await yieldToUi();
     }
     writer.writeBytes(encoder.encode(']'));
   } finally {

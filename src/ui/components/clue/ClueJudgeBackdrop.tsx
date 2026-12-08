@@ -2,8 +2,8 @@ import { useCallback, useMemo, useRef } from 'react';
 import { Animated, PanResponder, StyleSheet, Text } from 'react-native';
 import { colors, shadow, type as typeTokens } from '../../theme/tokens';
 
-const SWIPE_THRESHOLD = 110;
-const SWIPE_VELOCITY = 0.5;
+const SWIPE_THRESHOLD_PX = 110;
+const SWIPE_VELOCITY_PX_PER_MS = 0.5;
 const VERDICT_HOLD_MS = 500;
 
 export interface ClueJudgeGestureOptions {
@@ -57,8 +57,8 @@ export function useClueJudgeGesture({
       }),
       onPanResponderRelease: (_e, g) => {
         if (
-          Math.abs(g.dx) > SWIPE_THRESHOLD ||
-          (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY)
+          Math.abs(g.dx) > SWIPE_THRESHOLD_PX ||
+          (Math.abs(g.dx) > 50 && Math.abs(g.vx) > SWIPE_VELOCITY_PX_PER_MS)
         ) {
           commitJudge(g.dx > 0);
         } else {
@@ -72,12 +72,12 @@ export function useClueJudgeGesture({
   const { correctOpacity, incorrectOpacity } = useMemo(
     () => ({
       correctOpacity: pan.interpolate({
-        inputRange: [0, SWIPE_THRESHOLD],
+        inputRange: [0, SWIPE_THRESHOLD_PX],
         outputRange: [0, 1],
         extrapolate: 'clamp',
       }),
       incorrectOpacity: pan.interpolate({
-        inputRange: [-SWIPE_THRESHOLD, 0],
+        inputRange: [-SWIPE_THRESHOLD_PX, 0],
         outputRange: [1, 0],
         extrapolate: 'clamp',
       }),

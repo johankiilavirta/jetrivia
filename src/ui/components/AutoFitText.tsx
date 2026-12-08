@@ -81,6 +81,8 @@ function balance(wordW: number[], spaceW: number, L: number): { groups: [number,
   return { groups, maxWidth: Math.max(...groups.map(width)) };
 }
 
+export const MIN_GAIN_TO_CHANGE_LINE_COUNT = 1.06;
+
 export function fit(
   text: string,
   boxW: number,
@@ -99,8 +101,8 @@ export function fit(
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length === 0) return { fontSize: min, text };
 
-  const R = 100;
-  ctx.font = `${weight} ${R}px ${family}`;
+  const REFERENCE_FONT_SIZE = 100;
+  ctx.font = `${weight} ${REFERENCE_FONT_SIZE}px ${family}`;
   const wordW = words.map(w => ctx.measureText(w).width);
   const spaceW = ctx.measureText(' ').width;
   const widthBudget = boxW;
@@ -113,10 +115,10 @@ export function fit(
   for (let L = 1; L <= maxL; L++) {
     const { groups, maxWidth } = balance(wordW, spaceW, L);
     const nLines = groups.length;
-    const byWidth = (WIDTH_FILL * widthBudget * R) / maxWidth;
+    const byWidth = (WIDTH_FILL * widthBudget * REFERENCE_FONT_SIZE) / maxWidth;
     const byHeight = (HEIGHT_FILL * boxH) / (nLines * lineHeightRatio);
     const fontSize = Math.min(byWidth, byHeight, max);
-    if (!best || fontSize > best.fontSize * 1.06) {
+    if (!best || fontSize > best.fontSize * MIN_GAIN_TO_CHANGE_LINE_COUNT) {
       best = {
         fontSize,
         lines: nLines,

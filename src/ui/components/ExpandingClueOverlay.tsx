@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 import type { CellRect } from './BoardCell';
+import { CARD_SIDE_INSET } from './clue/layout';
 
 const EXPAND_MS = 250;
 
@@ -12,7 +13,7 @@ interface ExpandingClueOverlayProps {
   children: React.ReactNode;
 }
 
-const CARD_WIDTH_FRACTION = 0.9;
+const CARD_WIDTH_FRACTION = 1 - 2 * CARD_SIDE_INSET;
 
 export function ExpandingClueOverlay({ fromRect, animate, bottomInset = 0, onExpanded, children }: ExpandingClueOverlayProps) {
   const { width: ow, height: oh } = useWindowDimensions();

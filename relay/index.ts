@@ -12,6 +12,9 @@ import { STARTER_GAME } from '../src/data/starterGame.js';
 import { Room, RoomServerTransport } from './room.js';
 
 const DEFAULT_EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
+// Clients route codes by range (src/session/roomCodes.ts).
+const RELAY_ROOM_MIN = 500;
+const RELAY_ROOM_MAX = 999;
 
 const DATA_DIR = path.resolve('data/seasons');
 let _gameIndex: GameIndex | null = null;
@@ -145,7 +148,7 @@ export function createRelayServer(options: RelayServerOptions = {}): Promise<Rel
 
   function generateRoomCode(): number {
     for (let i = 0; i < 100; i++) {
-      const code = 500 + Math.floor(Math.random() * 500);
+      const code = RELAY_ROOM_MIN + Math.floor(Math.random() * (RELAY_ROOM_MAX - RELAY_ROOM_MIN + 1));
       if (!rooms.has(code)) return code;
     }
     throw new Error('No room codes available');

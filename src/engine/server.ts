@@ -39,6 +39,8 @@ export interface ServerOptions {
   buzzPenaltyEnabled?: boolean;
 }
 
+const FINAL_INPUT_MS = 30_000;
+
 const CLIENT_ACTIONS = new Set(['SELECT_CLUE', 'BUZZ', 'SET_ANSWER', 'LOCK_ANSWER', 'UNLOCK_ANSWER', 'JUDGE_ANSWER', 'SKIP_CLUE', 'PASS_CLUE', 'DISMISS_CLUE']);
 
 /** Undo/redo land only on these statuses; the transient in-clue phases
@@ -146,7 +148,7 @@ export function createServer(
         break;
       case 'FINAL_WAGER':
       case 'FINAL_ANSWER':
-        phaseTimerId = timer.set(() => fireTimerAction({ type: 'TIMEOUT' }), 30000);
+        phaseTimerId = timer.set(() => fireTimerAction({ type: 'TIMEOUT' }), FINAL_INPUT_MS);
         break;
       case 'CLUE_EXPIRED':
         phaseTimerId = timer.set(

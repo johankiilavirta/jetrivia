@@ -1,4 +1,4 @@
-import type { WebSocket } from 'ws';
+import { WebSocket } from 'ws';
 import type { GameServer } from '../src/engine/server.js';
 import type { Transport } from '../src/engine/transport.js';
 
@@ -44,7 +44,7 @@ export class RoomServerTransport implements Transport {
 
   send(peerId: string, message: string): void {
     const player = this.room.players.find(p => p.peerId === peerId);
-    if (player && player.ws.readyState === 1) {
+    if (player && player.ws.readyState === WebSocket.OPEN) {
       player.ws.send(JSON.stringify({ type: 'message', from: 'server', payload: message }));
     }
   }

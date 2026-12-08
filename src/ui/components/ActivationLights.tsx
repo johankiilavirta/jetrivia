@@ -6,6 +6,7 @@ import {
   HOLD_MS,
   LIGHT_COUNT,
   LIGHTS_REST_BOTTOM,
+  LIGHTS_WIDTH_PCT,
   OFF_OPACITY,
 } from './activationLightsMetrics';
 
@@ -131,7 +132,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   row: {
-    width: '86.4%',
+    width: `${LIGHTS_WIDTH_PCT * 100}%`,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },

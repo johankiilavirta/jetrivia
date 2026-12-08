@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { BoardDefinition } from '../../data/boardTypes';
 import { colors, grid, type as typeTokens } from '../theme/tokens';
-import { fit as computeFit } from './AutoFitText';
+import { fit as computeFit, MIN_GAIN_TO_CHANGE_LINE_COUNT } from './AutoFitText';
 import { BoardCell, type CellRect } from './BoardCell';
 import { CategoryCell, CAT_PAD_X, CAT_PAD_Y } from './CategoryCell';
 import { sanitizeText } from '../../engine/sanitizeText';
@@ -190,7 +190,7 @@ function BoardImpl({ board, burnedClueIds, locked, onSelectClue, onCellRect, onS
         const byWidth = (WIDTH_FILL * widthBudget * PROBE_FONT) / layout.maxWidth;
         const byHeight = (HEIGHT_FILL * innerH) / (layout.groups.length * 1.28);
         const fontSize = Math.min(byWidth, byHeight, maxFont);
-        if (!best || fontSize > best.fontSize * 1.06) {
+        if (!best || fontSize > best.fontSize * MIN_GAIN_TO_CHANGE_LINE_COUNT) {
           best = {
             fontSize,
             text: layout.groups

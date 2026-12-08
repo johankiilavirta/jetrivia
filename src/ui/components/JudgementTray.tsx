@@ -3,6 +3,7 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'r
 import { AutoFitText } from './AutoFitText';
 import type { Player } from '../../engine/types';
 import { colors, type as typeTokens } from '../theme/tokens';
+import { KEYBOARD_EXIT_MS } from './clue/layout';
 import { PLAYER_BLOCK_HEIGHT, sortLocalFirst } from './PlayerHeader';
 
 const OVERSHOOT_ROOM = 12;
@@ -71,7 +72,7 @@ function JudgementTab({
   useEffect(() => {
     requestAnimationFrame(() => {
       Animated.sequence([
-        Animated.delay(220),
+        Animated.delay(KEYBOARD_EXIT_MS),
         Animated.spring(rise, {
           toValue: 1,
           friction: 8,

@@ -23,7 +23,7 @@ import { ClueAnswerSheet } from '../components/clue/ClueAnswerSheet';
 import { ClueCardBody } from '../components/clue/ClueCardBody';
 import { ClueJudgeBackdrop, useClueJudgeGesture } from '../components/clue/ClueJudgeBackdrop';
 import { useClueKeyboardShortcuts } from '../components/clue/useClueKeyboardShortcuts';
-import { LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
+import { CARD_SIDE_INSET, LIGHTS_SHEET_OFFSET, SHEET_WIDTH_PCT } from '../components/clue/layout';
 import { PLAYER_BAR_HEIGHT } from '../components/PlayerHeader';
 import { colors } from '../theme/tokens';
 import {
@@ -33,14 +33,15 @@ import {
   type VerticalClueGesture,
 } from './clueGestures';
 
-const LOCK_THRESHOLD = 80;
-const LOCK_VELOCITY = 0.5;
+const LOCK_THRESHOLD_PX = 80;
+const LOCK_VELOCITY_PX_PER_MS = 0.5;
+const FLICK_PROJECTION_MS = 120;
 
 const SHEET_MIN_HEIGHT_PCT = 0.3;
 
 export const CARD_BOTTOM_MARGIN = 44;
 
-export const CARD_H_PAD = '5%';
+export const CARD_H_PAD: `${number}%` = `${CARD_SIDE_INSET * 100}%`;
 
 interface RevealInfo {
   correctAnswer: string;
@@ -402,8 +403,8 @@ export function ClueScreen({
         const gesture = verticalGestureRef.current;
         verticalGestureRef.current = null;
         if (gesture === 'keyboard-dismiss') {
-          const projectedDistance = g.dy + Math.max(0, g.vy) * 120;
-          if (g.dy > LOCK_THRESHOLD || (g.dy > 24 && projectedDistance > LOCK_THRESHOLD && g.vy > LOCK_VELOCITY)) {
+          const projectedDistance = g.dy + Math.max(0, g.vy) * FLICK_PROJECTION_MS;
+          if (g.dy > LOCK_THRESHOLD_PX || (g.dy > 24 && projectedDistance > LOCK_THRESHOLD_PX && g.vy > LOCK_VELOCITY_PX_PER_MS)) {
             finishDismiss();
           } else {
             snapKeyboardBack();
