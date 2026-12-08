@@ -50,7 +50,10 @@ const bus = vi.hoisted(() => {
     host(roomCode: number, displayName: string) {
       state.hosting = { device: state.current!, name: displayName, roomCode };
     },
-    browse() {
+    // The Multipeer module's Swift browse() declares no arguments, and Expo
+    // rejects calls that pass extra ones, so the fake does too.
+    browse(...args: unknown[]) {
+      if (args.length > 0) throw new Error(`NearbyNetwork.browse() takes no arguments, got ${args.length}`);
       const browser = state.current!;
       const h = state.hosting;
       if (h) emit(browser, 'onPeerFound', { peerId: h.device.peerId, name: h.name, roomCode: h.roomCode });
@@ -97,6 +100,9 @@ const bus = vi.hoisted(() => {
       device.dead = true;
       state.current = device;
       if (state.hosting?.device === device) state.hosting = null;
+    },
+    activate(peerId: string) {
+      state.current = find(peerId) ?? state.current;
     },
     emitTo(peerId: string, event: string, payload: unknown) {
       const device = find(peerId);
@@ -376,7 +382,7 @@ describe('NearbySessionProvider', () => {
     expect(superseded?.roomId).toBe('room-a');
     expect(superseded?.epoch).toBe(2);
     expect(superseded?.oldEpoch).toBe(1);
-    expect(lastOfType(newerAuthority, 'room-error')?.message).toBe('A newer nearby host is active');
+    expect(lastOfType(newerAuthority, 'room-error')?.message).toBe('A newer Nearby host is active');
   });
 
   it('uses leader id to demote a same-epoch stale nearby host', () => {
@@ -421,7 +427,7 @@ describe('NearbySessionProvider', () => {
 
     const emittedAfterDead = guest.controls.slice(controlsAfterDead);
     expect(emittedAfterDead.some(m => m.type === 'host-liveness' && m.state === 'connected')).toBe(false);
-    expect(lastOfType(guest, 'room-error')?.message).toBe('A newer nearby host is active');
+    expect(lastOfType(guest, 'room-error')?.message).toBe('A newer Nearby host is active');
   });
 
   it('does not mark a lower-leader same-epoch host connected while recovering', async () => {
@@ -443,7 +449,7 @@ describe('NearbySessionProvider', () => {
 
     const emittedAfterDead = guest.controls.slice(controlsAfterDead);
     expect(emittedAfterDead.some(m => m.type === 'host-liveness' && m.state === 'connected')).toBe(false);
-    expect(lastOfType(guest, 'room-error')?.message).toBe('A newer nearby host is active');
+    expect(lastOfType(guest, 'room-error')?.message).toBe('A newer Nearby host is active');
   });
 
   it('detects a silent host death with the heartbeat watchdog', async () => {
@@ -551,5 +557,100 @@ describe('NearbySessionProvider', () => {
     expect(errors).toEqual(['Saved game data is invalid']);
     expect(host.controls.some(m => m.type === 'game-started')).toBe(false);
     expect(guest.controls.some(m => m.type === 'game-started')).toBe(false);
+  });
+  // ── Behavior shared with Bluetooth through LocalSessionProvider ──────────
+
+  it('lets the host kick a guest mid-game without stopping local play', () => {
+    const { host, guest } = setupLobby();
+    host.run(() => host.provider.startGame({ gameId: 1 }));
+
+    host.run(() => host.provider.kickRemotePlayer());
+
+    expect(lastOfType(guest, 'player-kicked')).toBeDefined();
+    expect(lastOfType(host, 'guest-liveness')?.state).toBe('dead');
+    host.run(() => sendAction(host.provider, 'server', { type: 'SKIP_CLUE', clueId: 1 }));
+    expect(host.client?.state?.burnedClueIds).toContain(1);
+
+    // The kicked player's automatic reconnect is refused.
+    const rejoined = createPeer('guest', 'GUEST-2');
+    rejoined.run(() => rejoined.provider.joinRoom(423, 'Bob'));
+    expect(lastOfType(rejoined, 'player-kicked')).toBeDefined();
+    expect(lastOfType(rejoined, 'game-started')).toBeUndefined();
+
+    host.run(() => host.provider.stop());
+  });
+
+  it('detects a silent guest death with the guest heartbeat watchdog', async () => {
+    vi.useFakeTimers();
+    const { host } = setupLobby();
+    const disconnected: string[] = [];
+    host.provider.onPeerDisconnected(peerId => disconnected.push(peerId));
+
+    bus.killSilently('GUEST-1');
+    bus.activate('HOST');
+    await vi.advanceTimersByTimeAsync(1200);
+
+    expect(disconnected).toEqual(['GUEST-1']);
+    // The host grayed the guest's marker before dropping it.
+    expect(host.controls.filter(m => m.type === 'guest-liveness').map(m => m.state)).toEqual(['missed']);
+    const names = (lastOfType(host, 'lobby-update')?.players as { name: string }[] | undefined)?.map(p => p.name);
+    expect(names).toEqual(['Alice']);
+  });
+
+  it('keeps both sides connected while heartbeats flow', async () => {
+    vi.useFakeTimers();
+    const { host, guest } = setupLobby();
+    const hostDisconnected: string[] = [];
+    const guestDisconnected: string[] = [];
+    host.provider.onPeerDisconnected(peerId => hostDisconnected.push(peerId));
+    guest.provider.onPeerDisconnected(peerId => guestDisconnected.push(peerId));
+
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(hostDisconnected).toEqual([]);
+    expect(guestDisconnected).toEqual([]);
+    expect(host.controls.some(m => m.type === 'guest-liveness' && m.state !== 'connected')).toBe(false);
+    expect(guest.controls.some(m => m.type === 'host-liveness' && m.state !== 'connected')).toBe(false);
+
+    host.run(() => host.provider.stop());
+  });
+
+  it('does not mark the gameplay guest disconnected when an authority probe disconnects', () => {
+    const { host } = setupLobby();
+    const disconnected: string[] = [];
+    host.provider.onPeerDisconnected(peerId => disconnected.push(peerId));
+
+    bus.emitTo('HOST', 'onPeerConnected', { peerId: 'OTHER-HOST' });
+    bus.emitTo('HOST', 'onPeerDisconnected', { peerId: 'OTHER-HOST' });
+
+    expect(disconnected).toEqual([]);
+    const names = (lastOfType(host, 'lobby-update')?.players as { name: string }[] | undefined)?.map(p => p.name);
+    expect(names).toEqual(['Alice', 'Bob']);
+  });
+  it('keeps the Nearby peer ids and room-code range', async () => {
+    const random = vi.spyOn(Math, 'random');
+    try {
+      const low = createPeer('host', 'HOST-LOW');
+      random.mockReturnValue(0);
+      low.run(() => low.provider.createRoom('Alice'));
+      expect(lastOfType(low, 'room-created')?.roomCode).toBe(400);
+      low.run(() => low.provider.stop());
+
+      const high = createPeer('host', 'HOST-HIGH');
+      random.mockReturnValue(0.9999);
+      high.run(() => high.provider.createRoom('Alice'));
+      expect(lastOfType(high, 'room-created')?.roomCode).toBe(499);
+      high.run(() => high.provider.stop());
+    } finally {
+      random.mockRestore();
+    }
+
+    const { host, guest } = setupLobby();
+    expect(host.provider.mode).toBe('nearby');
+    await expect(host.provider.ready).resolves.toBe('local-host');
+    await expect(guest.provider.ready).resolves.toBe('nearby-guest');
+    const hostSeat = (lastOfType(guest, 'lobby-update')?.players as { peerId: string; isHost: boolean }[] | undefined)
+      ?.find(p => p.isHost);
+    expect(hostSeat?.peerId).toBe('local-host');
   });
 });

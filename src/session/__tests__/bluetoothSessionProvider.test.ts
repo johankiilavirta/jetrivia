@@ -15,6 +15,7 @@ const bus = vi.hoisted(() => {
     current: null as Device | null,
     hosting: null as { device: Device; name: string; roomCode: number } | null,
     sent: [] as { from: string; to: string; message: string }[],
+    browses: [] as unknown[][],
   };
   function emit(device: Device, event: string, payload: unknown): void {
     const prev = state.current;
@@ -37,7 +38,8 @@ const bus = vi.hoisted(() => {
     host(roomCode: number, displayName: string) {
       state.hosting = { device: state.current!, name: displayName, roomCode };
     },
-    browse() {
+    browse(...args: unknown[]) {
+      state.browses.push(args);
       const browser = state.current!;
       const h = state.hosting;
       if (h) emit(browser, 'onPeerFound', { peerId: h.device.peerId, name: h.name, roomCode: h.roomCode });
@@ -95,8 +97,10 @@ const bus = vi.hoisted(() => {
       state.current = null;
       state.hosting = null;
       state.sent.length = 0;
+      state.browses.length = 0;
     },
     sent: state.sent,
+    browses: state.browses,
   };
 });
 
@@ -844,5 +848,34 @@ describe('BluetoothSessionProvider', () => {
 
     expect(disconnected).toEqual([]);
     expect((lastOfType(host.controls, 'lobby-update')?.players as { name: string }[] | undefined)?.map(p => p.name)).toEqual(['Alice', 'Bob']);
+  });
+  it('keeps the Bluetooth peer ids, room-code range, and room-scoped browse', async () => {
+    const random = vi.spyOn(Math, 'random');
+    try {
+      const low = createPeer('host', 'HOST-LOW');
+      random.mockReturnValue(0);
+      low.run(() => low.provider.createRoom('Alice'));
+      expect(lastOfType(low.controls, 'room-created')?.roomCode).toBe(100);
+      low.run(() => low.provider.stop());
+
+      const host = createPeer('host', 'HOST');
+      random.mockReturnValue(0.9999);
+      host.run(() => host.provider.createRoom('Alice'));
+      expect(lastOfType(host.controls, 'room-created')?.roomCode).toBe(399);
+    } finally {
+      random.mockRestore();
+    }
+
+    const guest = createPeer('guest', 'GUEST');
+    guest.run(() => guest.provider.joinRoom(399, 'Bob'));
+    // CoreBluetooth scans for the room's derived service UUID.
+    expect(bus.browses).toContainEqual([399]);
+
+    const host = createPeer('host', 'HOST-2');
+    await expect(host.provider.ready).resolves.toBe('bluetooth-host');
+    await expect(guest.provider.ready).resolves.toBe('bluetooth-guest');
+    const hostSeat = (lastOfType(guest.controls, 'lobby-update')?.players as { peerId: string; isHost: boolean }[] | undefined)
+      ?.find(p => p.isHost);
+    expect(hostSeat?.peerId).toBe('bluetooth-host');
   });
 });
