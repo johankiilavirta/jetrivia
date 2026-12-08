@@ -388,7 +388,7 @@ export function ClueScreen({
   ]);
 
   // Memoize the derived animated graph so typing into the answer sheet never
-  // rebuilds 8 interpolated nodes on every keystroke.
+  // rebuilds the interpolated nodes on every keystroke.
   const {
     panelRise,
     clueRise,
@@ -404,11 +404,26 @@ export function ClueScreen({
     });
     // The sheet's true offset from fully-raised: the phase-driven slide plus
     // any live finger drag. 0 = sheet all the way up, panelHeight = offscreen.
+    // Everything that reacts to the keyboard (clue rise/scale, header fade,
+    // lights) keys off this instead of `kb` alone, so it tracks the sheet
+    // through a swipe-down too — including the drag-to-dismiss slide-out,
+    // after which finishDismiss's kb/kbDrag resets are visually no-ops. This
+    // matters most on the final-wager screen, where dismissing the keyboard
+    // leaves you on the same card instead of changing phase.
     const offset = Animated.add(rise, kbDrag);
+    // At rest the light strip spans 96% of the clue card (see
+    // ActivationLights); the sheet is narrower, so the strip compresses
+    // horizontally in flight to land just inside the sheet's edges.
     const stripWidth = Math.min(width * LIGHTS_WIDTH_PCT, 1460);
     const sheetWidth = width * SHEET_WIDTH_PCT;
     return {
       panelRise: rise,
+      // The clue glides up in lockstep so it re-centers in the visible card
+      // area left above the sheet, shrinking a touch. The card's bottom edge
+      // sits CARD_BOTTOM_MARGIN + PLAYER_BAR_HEIGHT above the screen bottom;
+      // the sheet's top sits panelHeight above it — half the difference
+      // recenters the text, plus half the header strip that fades out while
+      // typing (category and value give their space to the clue).
       clueRise: offset.interpolate({
         inputRange: [0, panelHeight],
         outputRange: [-(panelHeight - CARD_BOTTOM_MARGIN - PLAYER_BAR_HEIGHT) / 2 - 14, 0],
@@ -419,11 +434,17 @@ export function ClueScreen({
         outputRange: [0.9, 1],
         extrapolate: 'clamp',
       }),
+      // Category and value fade away while the keyboard is up — every visible
+      // pixel of the card belongs to the clue while answering.
       headerFade: offset.interpolate({
         inputRange: [0, panelHeight],
         outputRange: [0, 1],
         extrapolate: 'clamp',
       }),
+      // The activation lights ride along: from their resting band just under
+      // the card (LIGHTS_REST_BOTTOM above the player-bar strip) up onto the
+      // sheet, landing right under the typed answer. One instance the whole
+      // time, so the drain animation never restarts mid-flight.
       lightsRise: offset.interpolate({
         inputRange: [0, panelHeight],
         outputRange: [
