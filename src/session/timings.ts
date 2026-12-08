@@ -6,10 +6,8 @@
 
 export const CONNECTION_TIMEOUT_MS = 7000;
 
-/** Local (Bluetooth/nearby) join attempts fail fast: discovery + connect
- *  normally completes in 1-3s, so waiting the full online-relay timeout
- *  just slows down the rejoin retry loop. */
-export const LOCAL_CONNECTION_TIMEOUT_MS = 3000;
+/** Time to receive a room response on each rejoin attempt, on every transport. */
+export const REJOIN_RESPONSE_TIMEOUT_MS = 3000;
 export const RECONNECT_RETRY_MS = 3000;
 
 /** How long a guest that lost its host retries reconnecting before
@@ -44,7 +42,7 @@ export const RETURNING_GUEST_PROMOTE_MS = 8000;
 /** Timing knobs `SessionController` accepts; tests shorten them. */
 export interface SessionTimings {
   connectionTimeoutMs: number;
-  localConnectionTimeoutMs: number;
+  rejoinResponseTimeoutMs: number;
   reconnectRetryMs: number;
   localFailoverPromoteMs: number;
   demotionPromoteGraceMs: number;
@@ -53,7 +51,7 @@ export interface SessionTimings {
 
 export const DEFAULT_SESSION_TIMINGS: SessionTimings = {
   connectionTimeoutMs: CONNECTION_TIMEOUT_MS,
-  localConnectionTimeoutMs: LOCAL_CONNECTION_TIMEOUT_MS,
+  rejoinResponseTimeoutMs: REJOIN_RESPONSE_TIMEOUT_MS,
   reconnectRetryMs: RECONNECT_RETRY_MS,
   localFailoverPromoteMs: LOCAL_FAILOVER_PROMOTE_MS,
   demotionPromoteGraceMs: DEMOTION_PROMOTE_GRACE_MS,

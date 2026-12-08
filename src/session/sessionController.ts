@@ -559,10 +559,7 @@ export class SessionController {
         ctl.timer = setTimeout(attempt, this.timings.reconnectRetryMs);
       };
 
-      ctl.welcomeTimer = setTimeout(
-        retry,
-        isLocal ? this.timings.localConnectionTimeoutMs : this.timings.connectionTimeoutMs,
-      );
+      ctl.welcomeTimer = setTimeout(retry, this.timings.rejoinResponseTimeoutMs);
 
       transport.onError(() => {
         if (this.disposed || this.transport !== transport) return;
