@@ -51,6 +51,8 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
     const { height } = useWindowDimensions();
     // Captured at mount so a later height change does not replay the open animation.
     const mountHeight = useRef(height).current;
+    const heightRef = useRef(height);
+    heightRef.current = height;
     const backdropY = useRef(new Animated.Value(mountHeight)).current;
     const contentOpacity = useRef(new Animated.Value(0)).current;
     const dragX = useRef(new Animated.Value(0)).current;
@@ -97,7 +99,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
       }).start(({ finished }) => {
         if (!finished) return;
         Animated.timing(backdropY, {
-          toValue: mountHeight,
+          toValue: heightRef.current,
           duration: 300,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
@@ -106,7 +108,7 @@ export const SettingsOverlay = forwardRef<SettingsOverlayHandle, SettingsOverlay
           else closingRef.current = false;
         });
       });
-    }, [backdropY, contentOpacity, mountHeight]);
+    }, [backdropY, contentOpacity]);
 
     useWebNavigationKeys(editing ? null : {
       left: close,

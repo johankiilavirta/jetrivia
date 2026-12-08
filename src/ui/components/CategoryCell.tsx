@@ -10,7 +10,6 @@ interface CategoryCellProps {
   index?: number | undefined;
   name: string;
   flashDelay?: number | undefined;
-  textOpacityOverride?: Animated.Value | undefined;
   precomputedFit?: { fontSize: number; text: string } | undefined;
   maxFontSize?: number | undefined;
   onFinalTextLayout?: ((index: number) => void) | undefined;
@@ -20,7 +19,6 @@ export const CategoryCell = memo(function CategoryCell({
   index,
   name,
   flashDelay,
-  textOpacityOverride,
   precomputedFit,
   maxFontSize = 44,
   onFinalTextLayout,
@@ -40,11 +38,9 @@ export const CategoryCell = memo(function CategoryCell({
     if (index != null) onFinalTextLayout?.(index);
   }, [index, onFinalTextLayout]);
 
-  const layerOpacity = textOpacityOverride ?? (flashDelay != null ? textOpacity : undefined);
-
   return (
     <View style={styles.cell}>
-      <Animated.View style={[styles.textLayer, layerOpacity != null && { opacity: layerOpacity }]}>
+      <Animated.View style={[styles.textLayer, flashDelay != null && { opacity: textOpacity }]}>
         {precomputedFit ? (
           <View style={styles.fitWrap}>
             <Text
