@@ -609,8 +609,8 @@ export function ClueScreen({
               s.onBuzz();
             } else if (s.dismissed) {
               s.setDismissed(false);
-            } else if (onUnlockAnswer) {
-              onUnlockAnswer();
+            } else if (s.onUnlockAnswer) {
+              s.onUnlockAnswer();
             }
           }
         }
